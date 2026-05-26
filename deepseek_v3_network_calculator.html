@@ -196,8 +196,7 @@
     <span class="chip fixed">DeepSeek-V3 固定参数</span>
     <span class="chip fixed">671B 总参数 / 37B activated</span>
     <span class="chip fixed">61层 / 58层MoE / top-k=8</span>
-    <span class="chip fixed">FP8/BF16 · 64GB HBM</span>
-    <span class="chip">离线可用 v1.1</span>
+    <span class="chip">离线可用 v1.2</span>
   </div>
 </div>
 
@@ -225,8 +224,8 @@
       <div class="field" style="margin-top:12px;">
         <label>数据精度（权重 + KV cache）</label>
         <select id="dtype-sel">
-          <option value="1">FP8（1 B/元素，推荐）</option>
-          <option value="2">BF16（2 B/元素）</option>
+          <option value="2" selected>BF16 / FP16（2 B/元素）</option>
+          <option value="1">FP8（1 B/元素）</option>
           <option value="0.5">FP4（0.5 B/元素，实验性）</option>
         </select>
       </div>
@@ -241,9 +240,9 @@
       <div class="fixed-box" style="margin-bottom:12px;">
         <div class="fb-row"><span class="fb-k">单卡 HBM</span><span class="fb-v">64 GB</span></div>
         <div class="fb-row"><span class="fb-k">HBM 带宽</span><span class="fb-v">1,800 GB/s</span></div>
-        <div class="fb-row"><span class="fb-k">BF16 算力</span><span class="fb-v">240 TFLOPS（OAM）</span></div>
-        <div class="fb-row"><span class="fb-k">FP8 算力</span><span class="fb-v">560 TOPS（OAM）</span></div>
-        <div class="fb-row"><span class="fb-k">节点内互联</span><span class="fb-v">MetaXLink（8卡全互联）</span></div>
+        <div class="fb-row"><span class="fb-k">BF16 / FP16 算力</span><span class="fb-v">280 TFLOPS</span></div>
+        <div class="fb-row"><span class="fb-k">FP8 算力</span><span class="fb-v">560 TOPS</span></div>
+        <div class="fb-row"><span class="fb-k">节点内互联</span><span class="fb-v">高速互联（8卡全互联）</span></div>
       </div>
       <div class="field">
         <label>每节点 GPU 数</label>
@@ -280,8 +279,12 @@
         <div class="sr"><input type="range" id="batch" min="1" max="512" step="1" value="128"><span class="sv" id="batch-out">128</span></div>
       </div>
       <div class="field">
-        <label>请求到达率（req/s）</label>
+        <label>目标 QPS（req/s，用于 P:D 推导）</label>
         <div class="sr"><input type="range" id="rps" min="1" max="500" step="1" value="50"><span class="sv" id="rps-out">50 r/s</span></div>
+      </div>
+      <div class="field">
+        <label>MFU（模型算力利用率）</label>
+        <div class="sr"><input type="range" id="mfu" min="10" max="70" step="5" value="40"><span class="sv" id="mfu-out">40%</span></div>
       </div>
     </div>
   </div>
@@ -290,13 +293,14 @@
   <div class="panel">
     <div class="ph"><div class="pn">P</div><div class="pt">PD 分离配置</div></div>
     <div class="pb">
+      <div id="pd-suggest" style="font-size:12px;padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);line-height:1.8;margin-bottom:12px;"></div>
       <div class="field">
         <label>Prefill 节点数</label>
-        <div class="sr"><input type="range" id="p-nodes" min="1" max="32" step="1" value="4"><span class="sv" id="p-nodes-out">4 节点</span></div>
+        <div class="sr"><input type="range" id="p-nodes" min="1" max="32" step="1" value="1"><span class="sv" id="p-nodes-out">1 节点</span></div>
       </div>
       <div class="field">
         <label>Decode 节点数</label>
-        <div class="sr"><input type="range" id="d-nodes" min="1" max="64" step="1" value="8"><span class="sv" id="d-nodes-out">8 节点</span></div>
+        <div class="sr"><input type="range" id="d-nodes" min="1" max="64" step="1" value="3"><span class="sv" id="d-nodes-out">3 节点</span></div>
       </div>
       <div class="field">
         <label>KV Cache 命中率</label>
@@ -312,19 +316,38 @@
     </div>
   </div>
 
-  <!-- EP Mode -->
+  <!-- 并行策略：直接输入 TP / EP -->
   <div class="panel">
-    <div class="ph"><div class="pn">E</div><div class="pt">EP 专家并行策略</div></div>
+    <div class="ph"><div class="pn">T</div><div class="pt">并行策略（直接输入验证）</div></div>
     <div class="pb">
-      <div class="toggle-row">
-        <span class="toggle-label">EP 并行方案</span>
-        <div class="toggle-opts">
-          <button class="topt active" id="ep-btn-a" onclick="setEP('A')">方案 A</button>
-          <button class="topt" id="ep-btn-b" onclick="setEP('B')">方案 B</button>
-          <button class="topt" id="ep-btn-off" onclick="setEP('off')">不用EP</button>
+      <div class="fr">
+        <div class="field">
+          <label>Tensor Parallel（TP）</label>
+          <select id="tp-sel">
+            <option value="1">TP = 1</option>
+            <option value="2">TP = 2</option>
+            <option value="4">TP = 4</option>
+            <option value="8" selected>TP = 8</option>
+            <option value="16">TP = 16</option>
+            <option value="32">TP = 32</option>
+            <option value="64">TP = 64</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Expert Parallel（EP）</label>
+          <select id="ep-sel">
+            <option value="1">EP = 1（关闭）</option>
+            <option value="2">EP = 2</option>
+            <option value="4" selected>EP = 4</option>
+            <option value="8">EP = 8</option>
+            <option value="16">EP = 16</option>
+            <option value="32">EP = 32</option>
+            <option value="64">EP = 64</option>
+            <option value="128">EP = 128</option>
+          </select>
         </div>
       </div>
-      <div id="ep-desc" style="font-size:12px;color:var(--text2);padding:8px 10px;background:var(--bg3);border-radius:6px;border:1px solid var(--border);line-height:1.6;"></div>
+      <div id="tp-ep-result" style="font-size:12px;padding:8px 12px;border-radius:6px;border:1px solid var(--border);line-height:1.8;margin-top:4px;"></div>
     </div>
   </div>
 
@@ -351,21 +374,7 @@ const M = {
   kv_latent_dim:  512,
   dtype_bytes:    2,    // BF16
 };
-const GPU = { hbm: 64, bw_GBs: 1800, bf16_tflops: 240 };
-
-let epMode = 'A';
-
-function setEP(m){
-  epMode = m;
-  ['a','b','off'].forEach(x=>{
-    document.getElementById('ep-btn-'+x).classList.toggle('active', x===m);
-  });
-  const desc = document.getElementById('ep-desc');
-  if(m==='A') desc.innerHTML='<b style="color:var(--teal)">方案 A：EP = 总卡数（最大专家并行）</b><br>每张卡负责 256/总卡数 个专家。Token 在集群所有卡间 dispatch，IB 流量最大，但每卡专家显存压力最小。<br><span style="color:var(--amber)">DeepSeek 官方生产推荐方式。</span>';
-  else if(m==='B') desc.innerHTML='<b style="color:var(--purple)">方案 B：EP = 总卡数 / TP（与TP正交）</b><br>每个 TP 组内共享专家，dispatch 范围缩小到 EP 组内。IB 流量较小，但每卡需承载更多专家权重。';
-  else desc.innerHTML='<b style="color:var(--text2)">不使用 EP（单节点内专家全部复制）</b><br>每节点完整加载所有激活专家，无跨节点 EP 通信，但显存压力极大。适合小规模测试。';
-  render();
-}
+const GPU = { hbm: 64, bw_GBs: 1800, bf16_tflops: 280, fp8_tops: 560 };
 
 // ── helpers ──
 function N(n,d=1){ if(isNaN(n)||n===undefined) return '—'; return n.toLocaleString('zh-CN',{maximumFractionDigits:d}); }
@@ -390,10 +399,13 @@ function getP(){
     gpn:    +document.getElementById('gpus-per-node').value,
     nic:    +document.getElementById('nic-bw').value,
     dtype:  +document.getElementById('dtype-sel').value,
+    tp:     +document.getElementById('tp-sel').value,
+    ep:     +document.getElementById('ep-sel').value,
     prefill:+document.getElementById('prefill').value,
     decode: +document.getElementById('decode').value,
     batch:  +document.getElementById('batch').value,
     rps:    +document.getElementById('rps').value,
+    mfu:    +document.getElementById('mfu').value/100,
     pNodes: +document.getElementById('p-nodes').value,
     dNodes: +document.getElementById('d-nodes').value,
     hitRate:+document.getElementById('hit-rate').value/100,
@@ -402,87 +414,171 @@ function getP(){
 }
 
 function compute(p){
-  const {gpn,nic,dtype,prefill,decode,batch,rps,pNodes,dNodes,hitRate,hitXfer}=p;
-  const db = dtype; // dtype bytes，动态精度
+  const {gpn,nic,dtype,tp,ep,prefill,decode,batch,rps,mfu,pNodes,dNodes,hitRate,hitXfer}=p;
+  const db = dtype;
 
-  // ── STEP 1: 权重显存 ──
-  const weight_GB = M.total_params_B * 1e9 * db / 1e9;  // GB
-  const min_tp_raw = weight_GB / GPU.hbm;
-  const min_tp = ceil2(Math.ceil(min_tp_raw));
-  const tp = min_tp;
-  const total_gpus = (pNodes + dNodes) * gpn;
-  const tp_cross_node = tp > gpn;
-  const tp_nodes = Math.ceil(tp / gpn);
+  // ── STEP 0: P:D 比例推导 ──
+  // Prefill 耗时：compute-bound
+  //   FLOPs/req = 2 × activated_params × prefill_len（前向传播）
+  //   单节点有效算力 = 单卡算力 × TP × MFU
+  const prefill_flops       = 2 * M.activated_B * 1e9 * prefill;          // FLOPs
+  const gpu_tflops      = db===1 ? GPU.fp8_tops : GPU.bf16_tflops; // FP8=560, BF16=280
+  const node_tflops     = gpu_tflops * 1e12 * tp * mfu;            // FLOPS/s per node
+  const prefill_time_s      = prefill_flops / node_tflops;                 // 秒/req
+  const p_node_rps          = 1 / prefill_time_s;                         // 单P节点吞吐 req/s
 
-  // ── STEP 2: EP 配置 ──
-  let ep;
-  if(epMode==='A')   ep = total_gpus;
-  else if(epMode==='B') ep = Math.max(1, Math.floor(total_gpus / tp));
-  else ep = 1;
+  // Decode 耗时：memory-bound
+  //   每步需从 HBM 读一遍 KV cache（per GPU）
+  //   KV bytes/req = kv_bpt × total_seq（此处先用prefill估算，decode动态增长取均值）
+  // Decode 耗时：memory-bound
+  //   MLA 存储的是压缩潜变量 c_KV（kv_latent_dim=512维），不是解压后的 per-head K/V。
+  //   c_KV 与 attention heads 无关，TP 按 head 分片对它无效。
+  //   每张卡 decode 每步都要从 HBM 读出完整的 c_KV → 不除以 TP。
+  const kv_bpt_tmp          = M.layers * M.kv_latent_dim * db;
+  const kv_per_req_avg_GB   = kv_bpt_tmp * (prefill + decode/2) / 1e9;   // 平均KV（decode中间时刻）
+  const kv_per_gpu_avg_GB   = kv_per_req_avg_GB * batch;                  // ← 不除以 TP（c_KV不按head分片）
+  const decode_time_per_tok = kv_per_gpu_avg_GB * 1e9 / (GPU.bw_GBs * 1e9); // 秒/token
+  const decode_time_s       = decode_time_per_tok * decode;               // 秒/req（整个batch同步完成）
+  const d_node_rps          = batch / decode_time_s;                      // batch 个请求同时完成
 
-  const experts_per_gpu = ep > 0 ? M.n_experts / ep : M.n_experts;
+  // 目标QPS下，所需节点数比例
+  // P节点数 / D节点数 = d_node_rps / p_node_rps（吞吐匹配）
+  const pd_ratio_raw        = d_node_rps / p_node_rps;                    // P:D = pd_ratio:1
+  // 给定总节点数=pNodes+dNodes，推荐分配
+  const total_nodes         = pNodes + dNodes;
+  const suggested_p         = Math.max(1, Math.round(total_nodes * pd_ratio_raw / (1 + pd_ratio_raw)));
+  const suggested_d         = Math.max(1, total_nodes - suggested_p);
+  const p_throughput        = p_node_rps * pNodes;                        // 当前P侧吞吐
+  const d_throughput        = d_node_rps * dNodes;                        // 当前D侧吞吐
+  const bottleneck          = p_throughput < d_throughput ? 'P' : 'D';
+  const balance_pct         = Math.min(p_throughput, d_throughput) / Math.max(p_throughput, d_throughput) * 100;
 
-  // ── STEP 3: KV cache & PD 传输 (Tool1逻辑) ──
-  // MLA: 只缓存潜变量 kv_latent_dim，而非 n_heads × d_head
-  // bytes_per_token = 2 (K+V) × layers × kv_latent_dim × dtype
-  // MLA实际上只缓存一个压缩向量：L × kv_latent_dim × dtype
-  const kv_bpt = M.layers * M.kv_latent_dim * db; // MLA only stores latent
-  const kv_prefill_GB  = kv_bpt * prefill / 1e9;
-  const kv_full_req_GB = kv_bpt * (prefill + decode) / 1e9;
-  const kv_per_gpu_GB  = kv_full_req_GB * batch / tp;
+  // ── STEP 1: 验证 TP/EP 能否放下权重 ──
+  // 公共层逐项（必须每卡完整复制，不可按EP分片）：
+  //   Embedding, LM Head, Dense MLP×3, MLA×61层, Router×58层
+  // 注意：Shared Expert 虽然全量激活，但权重可按 TP 切分，归入 moe_expert_GB
+  const vocab_size          = 129280;
+  const dense_ffn_inter     = 24576;   // Dense层 + Shared Expert 的 intermediate
 
-  const kv_miss_GB     = kv_bpt * prefill * (1 - hitRate) / 1e9;
-  const kv_hit_xfer_GB = hitXfer==='yes' ? kv_bpt * prefill * hitRate / 1e9 : 0;
-  const kv_actual_GB   = kv_miss_GB + kv_hit_xfer_GB;
+  const c_embedding_GB      = vocab_size * M.hidden * db / 1e9;
+  const c_lmhead_GB         = vocab_size * M.hidden * db / 1e9;
+  const c_mla_per_layer_GB  = 0.36 * db;
+  const c_dense_mlp_GB      = M.dense_layers * 3 * dense_ffn_inter * M.hidden * db / 1e9;
+  const c_dense_mla_GB      = M.dense_layers * c_mla_per_layer_GB;
+  const c_moe_mla_GB        = M.moe_layers * c_mla_per_layer_GB;
+  const c_router_GB         = M.moe_layers * M.hidden * M.n_experts * db / 1e9;
+  // Shared Expert：全量激活但可按 TP 切分 → 归入 moe_expert_GB
+  // Shared Expert：全量激活、不参与路由，每台机器必须完整持有 → 归入公共层
+  // 中间维度与路由专家相同（expert_inter = 2048），而不是Dense层的24576
+  const c_shared_exp_GB     = M.n_shared * M.moe_layers * 3 * M.ffn_inter * M.hidden * db / 1e9;
 
-  const pd_bw_GBs      = kv_actual_GB * rps;   // 全集群 PD 流量
-  const pd_per_pnode   = pd_bw_GBs / pNodes;   // 每个P节点出口
-  const pd_per_gpu     = pd_per_pnode / gpn;    // 每卡 PD 流量
-  const net_save       = kv_prefill_GB > 0 ? (kv_prefill_GB - kv_actual_GB)/kv_prefill_GB : 0;
+  // 公共层合计 = Embedding + LM Head + Dense-MLP×3层 + MLA×(3+58)层 + Router×58层 + SharedExpert×58层
+  const common_GB = c_embedding_GB + c_lmhead_GB
+                  + c_dense_mlp_GB + c_dense_mla_GB
+                  + c_moe_mla_GB + c_router_GB
+                  + c_shared_exp_GB;   // ← 共享专家是公共层，必须每卡完整复制
 
-  // ── STEP 4: TP All-Reduce 流量（跨节点部分）──
-  // 每层2次All-Reduce (attn + FFN)
-  // 每次All-Reduce: 2×(TP-1)/TP × batch_tokens × hidden × dtype
-  // batch_tokens 用 prefill+decode 均值估算单步 = batch 个请求同时推理
-  // Prefill阶段: batch × prefill tokens；Decode阶段每步: batch tokens
-  // 这里用稳态Decode步算（更保守/更常见）
-  const tp_data_per_allreduce = 2 * (tp-1)/tp * batch * M.hidden * db; // bytes per step
-  const tp_bw_per_step_GB = tp_data_per_allreduce * 2 * M.layers / 1e9; // 2× allreduce per layer，per decode step
-  // 每秒decode步数 = rps × decode (连续流水线近似)
-  const decode_steps_per_sec = rps * decode;
-  const tp_bw_GBs_total = tp_bw_per_step_GB * decode_steps_per_sec;
-  // 节点内MetaXLink消化；只有跨节点部分走IB
-  const tp_ib_GBs = tp_cross_node ? tp_bw_GBs_total : 0;
-  const tp_per_gpu_ib = tp_ib_GBs / total_gpus;
+  const weight_GB      = M.total_params_B * db;
+  // 路由专家（256个）按 EP×TP 切分；共享专家已计入公共层
+  const moe_expert_GB  = weight_GB - common_GB;
 
-  // ── STEP 5: EP Dispatch + Combine 流量 ──
-  // 每个MoE层，每token发到top_k个expert（scatter），结果收回（gather）
-  // dispatch: batch_tokens × top_k × hidden × dtype  per MoE layer
-  // combine:  同上
-  // ep=1时无跨卡通信
-  let ep_bw_GBs = 0;
-  let ep_per_gpu = 0;
-  if(ep > 1 && epMode !== 'off'){
-    // All-to-All: 每卡发出 = batch_tokens × top_k/ep × hidden × dtype × moe_layers × 2(dispatch+combine)
-    // 稳态decode: batch tokens per step
-    const ep_data_per_step = batch * M.top_k / ep * M.hidden * db * 2; // dispatch+combine bytes
-    const ep_bw_per_step_GB = ep_data_per_step * M.moe_layers / 1e9;
-    ep_bw_GBs = ep_bw_per_step_GB * decode_steps_per_sec;
-    ep_per_gpu = ep_bw_GBs / total_gpus;
+  const per_gpu_common_GB    = common_GB / tp;
+  const per_gpu_expert_GB    = moe_expert_GB / ep / tp;
+  const per_gpu_weight_GB    = per_gpu_common_GB + per_gpu_expert_GB;
+  const hbm_weight_pct       = per_gpu_weight_GB / GPU.hbm * 100;
+  const hbm_remaining_GB     = GPU.hbm - per_gpu_weight_GB;
+  const fits                 = per_gpu_weight_GB <= GPU.hbm;
+
+  // 最小 TP 建议（给定当前 EP）
+  const min_tp_raw           = (common_GB + moe_expert_GB / ep) / GPU.hbm;
+  const min_tp_suggested     = ceil2(Math.ceil(min_tp_raw));
+
+  const total_gpus           = (pNodes + dNodes) * gpn;
+  const tp_cross_node        = tp > gpn;
+  const tp_nodes             = Math.ceil(tp / gpn);
+  const experts_per_gpu      = M.n_experts / ep;
+
+  // ── STEP 2: EP 流量（直接用输入的 EP）──
+  // (no change needed, ep is now from user input)
+
+  // ── STEP 3: KV cache & PD 传输 ──
+  const kv_bpt               = M.layers * M.kv_latent_dim * db;
+  const kv_prefill_GB        = kv_bpt * prefill / 1e9;
+  const kv_full_req_GB       = kv_bpt * (prefill + decode) / 1e9;
+  const kv_per_gpu_GB        = kv_full_req_GB * batch / tp;
+
+  const kv_miss_GB           = kv_bpt * prefill * (1 - hitRate) / 1e9;
+  const kv_hit_xfer_GB       = hitXfer==='yes' ? kv_bpt * prefill * hitRate / 1e9 : 0;
+  const kv_actual_GB         = kv_miss_GB + kv_hit_xfer_GB;
+
+  const pd_bw_GBs            = kv_actual_GB * rps;
+  const pd_per_pnode         = pd_bw_GBs / pNodes;
+  const pd_per_gpu           = pd_per_pnode / gpn;
+  const net_save             = kv_prefill_GB > 0 ? (kv_prefill_GB - kv_actual_GB)/kv_prefill_GB : 0;
+
+  // ── STEP 4: TP All-Reduce ──
+  // All-Reduce 频次：MLA×61层 + Dense FFN×3层 = 64次/step
+  // MoE FFN×58层走 EP All-to-All，不走 TP All-Reduce
+  const tp_ar_count            = M.layers + M.dense_layers;   // 61 MLA + 3 dense FFN = 64次
+  const tp_data_per_allreduce  = 2 * (tp-1)/tp * batch * M.hidden * db;
+  const tp_bw_per_step_GB      = tp_data_per_allreduce * tp_ar_count / 1e9;
+  // steps/sec：集群每秒推进多少个 decode step（由 step_time 决定，与 rps 无关）
+  // decode_time_s 已在 Part 2 算出：decode步数 × 每步耗时
+  const decode_steps_per_sec   = 1 / decode_time_per_tok;   // = 1000ms / step_time_ms
+  const tp_bw_GBs_total        = tp_bw_per_step_GB * decode_steps_per_sec;
+  const tp_ib_GBs              = tp_cross_node ? tp_bw_GBs_total : 0;
+  const tp_per_gpu_ib          = tp_ib_GBs / total_gpus;
+
+  // ── STEP 5: EP Dispatch + Combine ──
+  // 关键修正：
+  // 1. EP 跨节点判断：TP=8 把一个节点8卡绑死成一个TP组，EP的粒度是"节点"
+  //    只要 EP > 1 就跨节点（每个EP组 = 一个节点）
+  // 2. 网络上传的是 Token 的激活值（hidden_dim × dtype），不是专家权重
+  //    (EP-1)/EP = 发往其他节点的比例（本节点专家无需跨节点）
+  // PD分离后，EP All-to-All 只在 D 节点间发生，P 节点不参与 decode MoE
+  // EP 的实际粒度 = dNodes（不是用户设的 ep 参数，那是权重分片数）
+  // 跨机率用 dNodes 重算：(dNodes-1)/dNodes
+  // 每张 D 卡有独立 NIC，ep_per_gpu 就是每卡 NIC 实际承载的 EP 流量
+  const ep_nodes          = dNodes;                              // PD分离后实际EP节点数
+  const ep_cross_node     = dNodes > 1;
+  const ep_cross_ratio    = dNodes > 1 ? (dNodes-1)/dNodes : 0; // 用D节点数算跨机率
+  const d_total_gpus      = dNodes * gpn;                        // D侧总卡数
+
+  let ep_bw_GBs = 0, ep_per_gpu = 0;
+  let ep_dispatch_per_step_GB = 0, ep_combine_per_step_GB = 0;
+  if(dNodes > 1){
+    // 每个 D 节点处理 batch/dNodes 个 token（token 按 D 节点均分）
+    // 其中 ep_cross_ratio 比例路由到其他 D 节点
+    const batch_per_d_node  = batch / dNodes;
+    ep_dispatch_per_step_GB = batch_per_d_node * M.top_k * ep_cross_ratio * M.hidden * db / 1e9;
+    ep_combine_per_step_GB  = ep_dispatch_per_step_GB;
+    const ep_bw_per_step_GB = (ep_dispatch_per_step_GB + ep_combine_per_step_GB) * M.moe_layers;
+    ep_bw_GBs               = ep_bw_per_step_GB * decode_steps_per_sec * dNodes; // 全D侧累计
+    ep_per_gpu              = ep_bw_GBs / d_total_gpus;          // 每张D卡 NIC 分量
   }
 
-  // ── STEP 6: 汇总每卡 IB 流量 ──
+  // ── STEP 6: 汇总 ──
   const per_gpu_total_ib = pd_per_gpu + tp_per_gpu_ib + ep_per_gpu;
-  const nic_util = nic > 0 ? per_gpu_total_ib / nic * 100 : 0;
+  const nic_util         = nic > 0 ? per_gpu_total_ib / nic * 100 : 0;
 
   return {
-    weight_GB, min_tp_raw, tp, tp_cross_node, tp_nodes, ep,
-    experts_per_gpu, total_gpus,
+    prefill_time_s, decode_time_s, p_node_rps, d_node_rps,
+    pd_ratio_raw, suggested_p, suggested_d,
+    p_throughput, d_throughput, bottleneck, balance_pct,
+    kv_per_gpu_avg_GB,
+    weight_GB, common_GB, moe_expert_GB,
+    c_embedding_GB, c_lmhead_GB, c_dense_mlp_GB, c_dense_mla_GB,
+    c_moe_mla_GB, c_shared_exp_GB, c_router_GB,
+    per_gpu_common_GB, per_gpu_expert_GB, per_gpu_weight_GB,
+    hbm_weight_pct, hbm_remaining_GB, fits,
+    min_tp_raw, min_tp_suggested,
+    tp, ep, tp_cross_node, tp_nodes, experts_per_gpu, total_gpus,
     kv_bpt, kv_prefill_GB, kv_full_req_GB, kv_per_gpu_GB,
     kv_miss_GB, kv_hit_xfer_GB, kv_actual_GB, net_save,
     pd_bw_GBs, pd_per_pnode, pd_per_gpu,
-    tp_bw_GBs_total, tp_ib_GBs, tp_per_gpu_ib,
-    ep_bw_GBs, ep_per_gpu,
+    tp_ar_count, decode_steps_per_sec, tp_bw_GBs_total, tp_ib_GBs, tp_per_gpu_ib,
+    ep_bw_GBs, ep_per_gpu, ep_nodes, ep_cross_node, ep_cross_ratio, d_total_gpus,
+    ep_dispatch_per_step_GB, ep_combine_per_step_GB,
     per_gpu_total_ib, nic_util,
   };
 }
@@ -520,77 +616,202 @@ function barRow(label,val,maxVal,cls,note){
 function render(){
   const p = getP();
   const r = compute(p);
-  const {gpn,nic,dtype,prefill,decode,batch,rps,pNodes,dNodes,hitRate,hitXfer}=p;
+  const {gpn,nic,dtype,tp,ep,prefill,decode,batch,rps,mfu,pNodes,dNodes,hitRate,hitXfer}=p;
   const db = dtype;
   const dtypeName = db===1?'FP8':db===2?'BF16':'FP4';
   const total_gpus = r.total_gpus;
+  const dense_ffn_inter = 24576;
+  const vocab_size = 129280;
 
   // dtype note
   const dtypeNoteEl = document.getElementById('dtype-note');
   if(dtypeNoteEl){
-    if(db===1) dtypeNoteEl.innerHTML='<b style="color:var(--teal)">FP8</b>：权重和KV cache均以1B存储，显存需求减半，是推荐精度。';
-    else if(db===2) dtypeNoteEl.innerHTML='<b style="color:var(--blue)">BF16</b>：标准精度，精度最高，但显存占用是FP8的2倍。';
-    else dtypeNoteEl.innerHTML='<b style="color:var(--amber)">FP4</b>：显存最小，但精度损失较大，生产环境谨慎使用。';
+    if(db===2) dtypeNoteEl.innerHTML='<b style="color:var(--teal)">BF16 / FP16</b>：2B/元素，标准推理精度。BF16 与 FP16 算力相同，BF16 数值范围更大更稳定。';
+    else if(db===1) dtypeNoteEl.innerHTML='<b style="color:var(--teal)">FP8</b>：1B/元素，显存和带宽需求减半，算力提升至 560 TOPS。';
+    else dtypeNoteEl.innerHTML='<b style="color:var(--amber)">FP4</b>：0.5B/元素，显存最小，精度损失较大，生产慎用。';
+  }
+
+  // PD suggest box
+  const pdEl = document.getElementById('pd-suggest');
+  if(pdEl){
+    const balanced = r.balance_pct >= 85;
+    pdEl.style.borderColor = balanced ? 'var(--teal)' : 'var(--amber)';
+    pdEl.style.background  = balanced ? 'var(--teal2)' : 'var(--amber2)';
+    pdEl.innerHTML = `
+      <div style="font-weight:500;color:${balanced?'var(--teal)':'var(--amber)'};margin-bottom:4px;">
+        ${balanced?'✓ P:D 比例平衡':'⚠ P:D 比例不平衡，${r.bottleneck} 侧是瓶颈'}
+      </div>
+      <div style="color:var(--text2);">
+        单P节点吞吐 <b style="color:var(--text)">${r.p_node_rps.toFixed(1)} req/s</b>，
+        单D节点吞吐 <b style="color:var(--text)">${r.d_node_rps.toFixed(1)} req/s</b><br>
+        当前 ${pNodes}P:${dNodes}D，平衡度 <b style="color:${balanced?'var(--teal)':'var(--amber)'}">${r.balance_pct.toFixed(0)}%</b><br>
+        推荐：共 ${pNodes+dNodes} 节点中，<b style="color:var(--text)">P=${r.suggested_p}，D=${r.suggested_d}</b>
+      </div>`;
+  }
+
+  // TP/EP 实时验证提示
+  const tpepEl = document.getElementById('tp-ep-result');
+  if(tpepEl){
+    const fitColor = r.fits ? 'var(--teal)' : 'var(--red)';
+    const fitIcon  = r.fits ? '✓' : '✗';
+    tpepEl.style.background = r.fits ? 'var(--teal2)' : 'var(--red2)';
+    tpepEl.style.borderColor = r.fits ? 'var(--teal)' : 'var(--red)';
+    tpepEl.innerHTML = `
+      <span style="color:${fitColor};font-weight:600;">${fitIcon} TP=${tp}, EP=${ep}, ${dtypeName}</span>
+      ${r.fits
+        ? ` → 每卡权重 <b style="color:var(--teal)">${GB(r.per_gpu_weight_GB)}</b>，HBM 剩余 <b style="color:var(--teal)">${GB(r.hbm_remaining_GB)}</b>`
+        : ` → 每卡需要 <b style="color:var(--red)">${GB(r.per_gpu_weight_GB)}</b>，超出 HBM ${GB(-r.hbm_remaining_GB)}`}
+      <br><span style="color:var(--text3);">当前EP=${ep}下建议最小 TP = ${r.min_tp_suggested}（原始值 ${r.min_tp_raw.toFixed(2)}）</span>
+    `;
   }
 
   // Summary
   const nicCls = r.nic_util>80?'danger':r.nic_util>50?'warn':'hi';
   const summary = `
   <div class="summary-grid">
-    <div class="scard hi"><div class="sc-label">最小 TP</div><div class="sc-val">${r.tp}</div><div class="sc-sub">${r.tp_cross_node?'跨节点（走IB）':'节点内（MetaXLink）'}</div></div>
-    <div class="scard"><div class="sc-label">EP 并行度</div><div class="sc-val">${r.ep}</div><div class="sc-sub">方案 ${epMode==='off'?'关闭':epMode}，每卡 ${r.experts_per_gpu.toFixed(1)} 个专家</div></div>
+    <div class="scard ${r.fits?'hi':'danger'}">
+      <div class="sc-label">显存验证</div>
+      <div class="sc-val">${r.fits?'✓ OK':'✗ OOM'}</div>
+      <div class="sc-sub">每卡 ${GB(r.per_gpu_weight_GB)}，剩余 ${GB(r.hbm_remaining_GB)}</div>
+    </div>
+    <div class="scard"><div class="sc-label">EP 并行度</div><div class="sc-val">${ep}</div><div class="sc-sub">每卡 ${r.experts_per_gpu.toFixed(2)} 专家，专家显存 ${GB(r.per_gpu_expert_GB)}</div></div>
     <div class="scard"><div class="sc-label">PD 跨节点带宽</div><div class="sc-val">${BW(r.pd_bw_GBs)}</div><div class="sc-sub">全集群 ${pNodes}P + ${dNodes}D 节点</div></div>
     <div class="scard purple"><div class="sc-label">TP IB 流量</div><div class="sc-val">${BW(r.tp_ib_GBs)}</div><div class="sc-sub">${r.tp_cross_node?'跨节点 All-Reduce':'节点内，不走IB'}</div></div>
     <div class="scard hi"><div class="sc-label">EP IB 流量</div><div class="sc-val">${BW(r.ep_bw_GBs)}</div><div class="sc-sub">MoE Dispatch + Combine</div></div>
     <div class="scard ${nicCls}"><div class="sc-label">单卡网口压力</div><div class="sc-val">${BW(r.per_gpu_total_ib)}</div><div class="sc-sub">NIC 利用率 ${r.nic_util.toFixed(0)}%（上限 ${BW(nic)}）</div></div>
   </div>`;
 
-  // Step 1: 权重显存 → TP
-  const s1 = stepHTML(1,'var(--teal)','权重显存 → 最小 TP 数',`TP = ${r.tp}（${r.tp_cross_node?'跨节点':'节点内'}）`,`
+  // Step 0: P:D 比例推导
+  const balCls = r.balance_pct>=85?'var(--teal)':'var(--amber)';
+  const s0 = stepHTML(0, balCls, 'P:D 比例推导',
+    `P=${r.suggested_p} D=${r.suggested_d}（平衡度 ${r.balance_pct.toFixed(0)}%）`, `
     <div class="fblock">
-      <div class="flabel">公式</div>
+      <div class="flabel">Prefill 耗时（compute-bound）</div>
       <div class="formula">
-        <span class="fv">weight_size</span><span class="fo"> = total_params × dtype_bytes</span><br>
-        <span class="fo">             = </span><span class="fn">${M.total_params_B}B</span><span class="fo"> × </span><span class="fn">${db}B</span><span class="fo"> = </span><span class="fr2">${GB(r.weight_GB)}</span><span class="fc">  （${dtypeName}，含所有专家权重）</span><br><br>
-        <span class="fv">min_tp_raw</span><span class="fo">  = weight_size / gpu_hbm = </span><span class="fn">${GB(r.weight_GB)}</span><span class="fo"> / </span><span class="fn">${GPU.hbm}GB</span><span class="fo"> = </span><span class="fn">${r.min_tp_raw.toFixed(1)}</span><br>
-        <span class="fv">TP</span><span class="fo">          = ceil_to_power2(min_tp_raw) = </span><span class="fr2">${r.tp}</span><span class="fc">  （TP必须是2的幂）</span><br><br>
-        <span class="fv">tp_cross_node</span><span class="fo"> = TP &gt; gpus_per_node = ${r.tp} &gt; ${gpn} = </span><span class="fr2">${r.tp_cross_node?'TRUE → TP通信走IB':'FALSE → MetaXLink内部'}</span>
+        <span class="fv">prefill_flops</span><span class="fo">  = 2 × activated_params × prefill_len</span><br>
+        <span class="fo">               = 2 × </span><span class="fn">${M.activated_B}B</span><span class="fo"> × </span><span class="fn">${N(prefill,0)}</span><span class="fo"> = </span><span class="fr2">${(r.prefill_time_s>0?(2*M.activated_B*1e9*prefill/1e12).toFixed(1):0)} TFLOPs/req</span><br>
+        <span class="fv">node_tflops</span><span class="fo">    = 单卡算力 × TP × MFU = ${db===1?GPU.fp8_tops:GPU.bf16_tflops} × ${tp} × ${Math.round(mfu*100)}% = </span><span class="fr2">${((db===1?GPU.fp8_tops:GPU.bf16_tflops)*tp*mfu).toFixed(0)} TFLOPS</span><br>
+        <span class="fv">prefill_time</span><span class="fo">   = prefill_flops / node_tflops = </span><span class="fr2">${(r.prefill_time_s*1000).toFixed(0)} ms/req</span><br>
+        <span class="fv">P节点吞吐</span><span class="fo">      = 1 / prefill_time = </span><span class="fr2">${r.p_node_rps.toFixed(2)} req/s / 节点</span>
+      </div>
+    </div>
+    <div class="fblock">
+      <div class="flabel">Decode 耗时（memory-bound）</div>
+      <div class="formula">
+        <span class="fc">// MLA 存储 c_KV（latent，512维），不随 TP 分片 → 每卡读完整 c_KV，不除以 TP</span><br>
+        <span class="fv">kv_per_gpu_avg</span><span class="fo"> = kv_bpt × (prefill + decode/2) × batch  <b>（不除以TP）</b></span><br>
+        <span class="fo">               = </span><span class="fn">${Math.round(M.layers*M.kv_latent_dim*db)}B</span><span class="fo"> × </span><span class="fn">${N(prefill+decode/2,0)}</span><span class="fo"> × </span><span class="fn">${batch}</span><span class="fo"> = </span><span class="fr2">${GB(r.kv_per_gpu_avg_GB||0)}</span><span class="fc">  （decode 中间时刻均值）</span><br>
+        <span class="fv">decode_time/tok</span><span class="fo"> = kv_per_gpu / HBM_bw = </span><span class="fn">${GB(r.kv_per_gpu_avg_GB||0)}</span><span class="fo"> / </span><span class="fn">${BW(GPU.bw_GBs)}</span><span class="fo"> = </span><span class="fr2">${((r.decode_time_s/decode)*1000).toFixed(3)} ms/token</span><br>
+        <span class="fv">decode_time</span><span class="fo">     = × ${decode} tokens = </span><span class="fr2">${(r.decode_time_s*1000).toFixed(0)} ms/req（${batch}条请求同时完成）</span><br>
+        <span class="fv">D节点吞吐</span><span class="fo">      = batch / decode_time = ${batch} / ${(r.decode_time_s).toFixed(2)}s = </span><span class="fr2">${r.d_node_rps.toFixed(2)} req/s / 节点</span>
+      </div>
+    </div>
+    <div class="fblock">
+      <div class="flabel">P:D 比例匹配</div>
+      <div class="formula">
+        <span class="fc">// 让P侧吞吐 = D侧吞吐：P节点数/D节点数 = D单节点吞吐/P单节点吞吐</span><br>
+        <span class="fv">P:D 理想比</span><span class="fo">  = d_node_rps / p_node_rps = ${r.d_node_rps.toFixed(2)} / ${r.p_node_rps.toFixed(2)} = </span><span class="fr2">${r.pd_ratio_raw.toFixed(2)} : 1</span><br>
+        <span class="fv">当前配置</span><span class="fo">    = ${pNodes}P : ${dNodes}D，P侧 ${r.p_throughput.toFixed(1)} req/s，D侧 ${r.d_throughput.toFixed(1)} req/s</span><br>
+        <span class="fv">瓶颈</span><span class="fo">        = </span><span style="color:${r.balance_pct>=85?'var(--teal)':'var(--amber)'};font-weight:600;">${r.balance_pct>=85?'平衡（≥85%）':r.bottleneck+'侧是瓶颈，平衡度 '+r.balance_pct.toFixed(0)+'%'}</span><br>
+        <span class="fv">推荐分配</span><span class="fo">    = 共 ${pNodes+dNodes} 节点 → </span><span class="fr2">P=${r.suggested_p}，D=${r.suggested_d}</span>
       </div>
     </div>
     <div class="mgrid">
-      <div class="mc hi"><div class="mc-l">模型权重总大小</div><div class="mc-v">${GB(r.weight_GB)}</div><div class="mc-s">671B × ${db}B/元素（${dtypeName}）</div></div>
-      <div class="mc hi"><div class="mc-l">最小 TP（原始）</div><div class="mc-v">${r.min_tp_raw.toFixed(1)}</div><div class="mc-s">向上取2的幂 → ${r.tp}</div></div>
-      <div class="mc ${r.tp_cross_node?'warn':'hi'}"><div class="mc-l">TP 跨节点？</div><div class="mc-v">${r.tp_cross_node?'是':'否'}</div><div class="mc-s">TP=${r.tp}，${gpn}卡/节点，需 ${r.tp_nodes} 节点</div></div>
+      <div class="mc"><div class="mc-l">Prefill 耗时</div><div class="mc-v">${(r.prefill_time_s*1000).toFixed(0)} ms</div><div class="mc-s">单节点，MFU=${Math.round(mfu*100)}%</div></div>
+      <div class="mc"><div class="mc-l">Decode 耗时</div><div class="mc-v">${(r.decode_time_s*1000).toFixed(0)} ms</div><div class="mc-s">${decode} tokens × ${((r.decode_time_s/decode)*1000).toFixed(2)}ms/tok</div></div>
+      <div class="mc ${r.balance_pct>=85?'hi':'warn'}"><div class="mc-l">P:D 平衡度</div><div class="mc-v">${r.balance_pct.toFixed(0)}%</div><div class="mc-s">${r.bottleneck} 侧吞吐不足</div></div>
+      <div class="mc hi"><div class="mc-l">推荐 P:D</div><div class="mc-v">${r.suggested_p} : ${r.suggested_d}</div><div class="mc-s">共 ${pNodes+dNodes} 节点</div></div>
     </div>
-    ${db===1?'<div class="alert ok">FP8 精度：权重从 BF16 的 '+GB(M.total_params_B*2)+' 压缩至 '+GB(r.weight_GB)+'，TP 需求从32降至 '+r.tp+'，节省显存 50%。</div>':''}
+    <div class="alert warn">⚠ Prefill 耗时假设 compute-bound（忽略 KV 写入和调度开销）；Decode 耗时假设严格 memory-bound（忽略 attention 计算）。实际值会有 10-30% 偏差，建议实测校准 MFU。</div>
+  `);
+
+  // Step 1: 显存验证
+  const s1 = stepHTML(1, r.fits?'var(--teal)':'var(--red)',
+    '显存验证：TP/EP 能否放下权重',
+    r.fits ? `✓ 可部署，每卡 ${GB(r.per_gpu_weight_GB)}，剩余 ${GB(r.hbm_remaining_GB)}` : `✗ OOM，每卡需 ${GB(r.per_gpu_weight_GB)}，超出 ${GB(-r.hbm_remaining_GB)}`,
+    `
+    <div class="fblock">
+      <div class="flabel">MoE 权重拆分：公共层按 TP 切分，专家层按 EP×TP 切分</div>
+      <div class="formula">
+        <span class="fc">// 公共层（Embedding + MLA×${M.layers}层 + dense FFN×${M.dense_layers}层等）保守估算</span><br>
+        <span class="fv">common_GB</span><span class="fo">     = 50GB（BF16基准）× (${db}/2) = </span><span class="fr2">${GB(r.common_GB)}</span><span class="fc">  （含对齐误差余量，与Gemini分析一致）</span><br>
+        <span class="fv">moe_expert_GB</span><span class="fo"> = total_weight − common_GB = ${GB(r.weight_GB)} − ${GB(r.common_GB)} = </span><span class="fr2">${GB(r.moe_expert_GB)}</span><span class="fc">  （${M.n_experts}+${M.n_shared} experts × ${M.moe_layers}层）</span><br><br>
+        <span class="fc">// 每卡加载量 = 公共层/TP + 专家层/(EP×TP)</span><br>
+        <span class="fc">// A. 基础层</span><br>
+        <span class="fv">Embedding</span><span class="fo">       = ${vocab_size.toLocaleString()} × ${M.hidden} × ${db}B = </span><span class="fr2">${GB(r.c_embedding_GB)}</span><br>
+        <span class="fv">LM Head</span><span class="fo">         = ${vocab_size.toLocaleString()} × ${M.hidden} × ${db}B = </span><span class="fr2">${GB(r.c_lmhead_GB)}</span><span class="fc">  （未共享权重）</span><br><br>
+        <span class="fc">// B. 前 ${M.dense_layers} 层 Dense（MLA + 全量 MLP，intermediate=${dense_ffn_inter.toLocaleString()}）</span><br>
+        <span class="fv">Dense MLP×${M.dense_layers}</span><span class="fo">     = ${M.dense_layers} × 3 × ${dense_ffn_inter.toLocaleString()} × ${M.hidden} × ${db}B = </span><span class="fr2">${GB(r.c_dense_mlp_GB)}</span><br>
+        <span class="fv">Dense MLA×${M.dense_layers}</span><span class="fo">     = ${M.dense_layers} × 0.36B × ${db}B = </span><span class="fr2">${GB(r.c_dense_mla_GB)}</span><br><br>
+        <span class="fc">// C. MoE 层公共部分（${M.moe_layers} 层，MLA + Router + SharedExpert，不可 EP 分片，每机必须完整持有）</span><br>
+        <span class="fv">MoE MLA×${M.moe_layers}</span><span class="fo">       = ${M.moe_layers} × 0.36B × ${db}B = </span><span class="fr2">${GB(r.c_moe_mla_GB)}</span><br>
+        <span class="fv">Router×${M.moe_layers}</span><span class="fo">          = ${M.moe_layers} × ${M.hidden} × ${M.n_experts} × ${db}B = </span><span class="fr2">${GB(r.c_router_GB)}</span><br>
+        <span class="fv">SharedExpert×${M.moe_layers}</span><span class="fo">     = ${M.n_shared} × ${M.moe_layers} × 3 × ${M.ffn_inter} × ${M.hidden} × ${db}B = </span><span class="fr2">${GB(r.c_shared_exp_GB)}</span><span class="fc">  ← expert_inter=2048（与路由专家相同），归公共层</span><br>
+        <span class="fv">common_GB</span><span class="fo">         = 全部合计 = </span><span class="fr2">${GB(r.common_GB)}</span><br><br>
+        <span class="fc">// 仅 256 路由专家按 EP×TP 切分（共享专家已计入公共层）</span><br>
+        <span class="fv">moe_expert_GB</span><span class="fo">     = total_weight − common_GB = ${GB(r.weight_GB)} − ${GB(r.common_GB)} = </span><span class="fr2">${GB(r.moe_expert_GB)}</span><span class="fc">  （256 路由专家 × ${M.moe_layers}层）</span><br><br>
+        <span class="fc">// 每卡加载量 = 公共层/TP + 专家层/(EP×TP)</span><br>
+        <span class="fv">per_gpu_common</span><span class="fo">  = ${GB(r.common_GB)} / ${tp} = </span><span class="fr2">${GB(r.per_gpu_common_GB)}</span><br>
+        <span class="fv">per_gpu_expert</span><span class="fo">  = ${GB(r.moe_expert_GB)} / ${ep} / ${tp} = </span><span class="fr2">${GB(r.per_gpu_expert_GB)}</span><br>
+        <span class="fv">per_gpu_weight</span><span class="fo">  = ${GB(r.per_gpu_common_GB)} + ${GB(r.per_gpu_expert_GB)} = </span>
+        <span style="color:${r.fits?'var(--teal)':'var(--red)'};font-weight:600;">${GB(r.per_gpu_weight_GB)} ${r.fits?'≤':'>'} ${GPU.hbm}GB → ${r.fits?'✓ 放得下':'✗ OOM，超出 '+GB(-r.hbm_remaining_GB)}</span><br><br>
+        <span class="fc">// EP=${ep} 下建议最小 TP</span><br>
+        <span class="fv">min_tp_suggested</span><span class="fo"> = ceil_power2((${GB(r.common_GB)} + ${GB(r.moe_expert_GB)}/${ep}) / ${GPU.hbm}GB) = </span><span class="fr2">${r.min_tp_suggested}</span>
+      </div>
+    </div>
+    <div class="mgrid">
+      <div class="mc"><div class="mc-l">全量权重（总存储需求）</div><div class="mc-v">${GB(r.weight_GB)}</div><div class="mc-s">${M.total_params_B}B × ${db}B（${dtypeName}）</div></div>
+      <div class="mc"><div class="mc-l">专家层 / 公共层</div><div class="mc-v">${GB(r.moe_expert_GB)}</div><div class="mc-s">公共层 ${GB(r.common_GB)}</div></div>
+      <div class="mc ${r.hbm_weight_pct>100?'danger':r.hbm_weight_pct>80?'warn':'hi'}">
+        <div class="mc-l">每卡权重占用</div>
+        <div class="mc-v">${GB(r.per_gpu_weight_GB)}</div>
+        <div class="mc-s">HBM ${GPU.hbm}GB 的 ${r.hbm_weight_pct.toFixed(0)}%</div>
+      </div>
+      <div class="mc ${r.hbm_remaining_GB<0?'danger':r.hbm_remaining_GB<8?'warn':'hi'}">
+        <div class="mc-l">剩余 HBM（KV用）</div>
+        <div class="mc-v">${GB(Math.max(r.hbm_remaining_GB,0))}</div>
+        <div class="mc-s">${r.hbm_remaining_GB<0?'不足，OOM':'可用于 KV cache'}</div>
+      </div>
+    </div>
+    ${!r.fits ? `<div class="alert danger">✗ 放不下：每卡需要 ${GB(r.per_gpu_weight_GB)}，超出 HBM ${GB(-r.hbm_remaining_GB)}。建议将 TP 调整为 ${r.min_tp_suggested} 或增大 EP。</div>`
+    : r.hbm_remaining_GB < r.kv_per_gpu_GB ? `<div class="alert warn">⚠ 剩余 HBM ${GB(r.hbm_remaining_GB)} 小于 KV cache 需求 ${GB(r.kv_per_gpu_GB)}，需减少 batch size 或增大 TP。</div>`
+    : `<div class="alert ok">✓ 权重放得下，剩余 ${GB(r.hbm_remaining_GB)} 可用于 KV cache（当前需 ${GB(r.kv_per_gpu_GB)}）。</div>`}
     <div class="alert ${r.tp_cross_node?'warn':'ok'}">
       ${r.tp_cross_node
-        ? `TP=${r.tp} > ${gpn}卡/节点，TP All-Reduce 必须跨节点走 IB。每个 TP 组横跨 ${r.tp_nodes} 个节点。`
-        : `TP=${r.tp} ≤ ${gpn}卡/节点，TP All-Reduce 在节点内 MetaXLink 完成，不占用 IB 带宽。`}
+        ? `TP=${tp} > ${gpn}卡/节点，TP All-Reduce 跨节点走 IB，横跨 ${r.tp_nodes} 个节点。`
+        : `TP=${tp} ≤ ${gpn}卡/节点，TP All-Reduce 在节点内 MetaXLink 完成，不走 IB。`}
     </div>
   `);
 
   // Step 2: EP 配置
-  const epColor = epMode==='A'?'var(--teal)':epMode==='B'?'var(--purple)':'var(--text2)';
-  const s2 = stepHTML(2,epColor,'EP 专家并行配置',`EP = ${r.ep}，每卡 ${r.experts_per_gpu.toFixed(1)} 专家`,`
+  const s2 = stepHTML(2,'var(--teal)','EP 专家并行配置',`EP = ${ep}，每卡 ${r.experts_per_gpu.toFixed(2)} 专家，专家显存 ${GB(r.per_gpu_expert_GB)}`,`
     <div class="fblock">
-      <div class="flabel">公式</div>
+      <div class="flabel">公式 · 关键：EP 的粒度是"节点"，不是"卡"</div>
       <div class="formula">
-        ${epMode==='A'?`<span class="fv">EP</span><span class="fo"> = total_gpus = ${pNodes}P×${gpn} + ${dNodes}D×${gpn} = </span><span class="fr2">${r.ep}</span><span class="fc">  （方案A：最大并行）</span>`
-         :epMode==='B'?`<span class="fv">EP</span><span class="fo"> = total_gpus / TP = ${total_gpus} / ${r.tp} = </span><span class="fr2">${r.ep}</span><span class="fc">  （方案B：与TP正交）</span>`
-         :`<span class="fv">EP</span><span class="fo"> = 1（不使用专家并行，每卡本地执行所有激活专家）</span>`}<br>
-        <span class="fv">experts_per_gpu</span><span class="fo"> = n_experts / EP = ${M.n_experts} / ${r.ep} = </span><span class="fr2">${r.experts_per_gpu.toFixed(2)}</span>
+        <span class="fc">// TP=8 把一个节点的8张卡绑死成一个TP组，对外表现为一个逻辑单元</span><br>
+        <span class="fc">// EP=4 意味着4个节点各负责1/4的专家，EP组粒度=节点</span><br>
+        <span class="fv">experts_per_node</span><span class="fo">  = n_experts / EP = ${M.n_experts} / ${ep} = </span><span class="fr2">${(M.n_experts/ep).toFixed(0)} 个专家/节点</span><br>
+        <span class="fv">experts_per_gpu</span><span class="fo">   = experts_per_node / TP = ${(M.n_experts/ep).toFixed(0)} / ${tp} = </span><span class="fr2">${r.experts_per_gpu.toFixed(2)} 个专家/卡</span><br>
+        <span class="fv">per_gpu_expert_GB</span><span class="fo"> = moe_expert_GB / EP / TP = ${GB(r.moe_expert_GB)} / ${ep} / ${tp} = </span><span class="fr2">${GB(r.per_gpu_expert_GB)}</span><br><br>
+        <span class="fc">// 跨节点判断：EP > 1 就必然跨节点（EP组粒度=节点，不是卡）</span><br>
+        <span class="fv">ep_cross_node</span><span class="fo">     = EP > 1 = ${ep} > 1 → </span><span class="fr2" style="color:${r.ep_cross_node?'var(--amber)':'var(--teal)'}">${r.ep_cross_node?'TRUE，dispatch/combine 走 IB':'FALSE，EP=1 无通信'}</span><br>
+        <span class="fv">ep_cross_ratio</span><span class="fo">    = (D节点数−1)/D节点数 = (${dNodes}−1)/${dNodes} = </span><span class="fr2">${r.ep_cross_ratio.toFixed(2)}</span><span class="fc">  （P节点不参与decode MoE，用dNodes重算）</span>
       </div>
     </div>
     <table class="vtbl">
-      <thead><tr><th>方案</th><th>EP 值</th><th>每卡专家数</th><th>IB 流量</th><th>显存压力</th></tr></thead>
+      <thead><tr><th>EP</th><th>每节点专家数</th><th>每卡专家显存</th><th>跨节点路由概率</th><th>可行性</th></tr></thead>
       <tbody>
-        <tr><td class="vs">A（总卡数）</td><td class="vv">${total_gpus}</td><td class="vv">${(M.n_experts/total_gpus).toFixed(2)}</td><td style="color:var(--red);font-size:12px;">最大</td><td style="color:var(--green);font-size:12px;">最小</td></tr>
-        <tr><td class="vs">B（÷TP）</td><td class="vv">${Math.max(1,Math.floor(total_gpus/r.tp))}</td><td class="vv">${(M.n_experts/Math.max(1,Math.floor(total_gpus/r.tp))).toFixed(2)}</td><td style="color:var(--amber);font-size:12px;">中等</td><td style="color:var(--amber);font-size:12px;">中等</td></tr>
-        <tr><td class="vs">关闭</td><td class="vv">1</td><td class="vv">${M.n_experts}</td><td style="color:var(--green);font-size:12px;">无</td><td style="color:var(--red);font-size:12px;">极大</td></tr>
+        <tr><td class="vs">1</td><td class="vv">${M.n_experts}</td><td class="vv">${GB(r.moe_expert_GB/tp)}</td><td class="vn">0%（无EP通信）</td><td style="color:var(--red);font-size:12px;">OOM</td></tr>
+        <tr><td class="vs">2</td><td class="vv">${M.n_experts/2}</td><td class="vv">${GB(r.moe_expert_GB/2/tp)}</td><td class="vn">50%</td><td style="color:var(--red);font-size:12px;">${r.moe_expert_GB/2/tp>GPU.hbm?'OOM':'✓'}</td></tr>
+        <tr><td class="vs">4</td><td class="vv">${M.n_experts/4}</td><td class="vv">${GB(r.moe_expert_GB/4/tp)}</td><td class="vn">75%</td><td style="color:var(--teal);font-size:12px;">${r.moe_expert_GB/4/tp<=GPU.hbm?'✓ 可行':'OOM'}</td></tr>
+        <tr style="background:var(--bg4);"><td class="vs" style="color:var(--amber)">当前 EP=${ep}</td><td class="vv" style="color:var(--amber)">${(M.n_experts/ep).toFixed(0)}</td><td class="vv" style="color:var(--amber)">${GB(r.per_gpu_expert_GB)}</td><td style="color:var(--amber);font-size:12px;">${P(r.ep_cross_ratio*100)}</td><td style="color:var(--amber);font-size:12px;">←当前</td></tr>
       </tbody>
     </table>
-    <div class="alert info">当前选择：方案 ${epMode==='off'?'关闭（无EP通信）':epMode}，EP = ${r.ep}，每卡负责 ${r.experts_per_gpu.toFixed(2)} 个路由专家。</div>
+    <div class="alert ${r.ep_cross_node?'warn':'ok'}">
+      ${r.ep_cross_node
+        ? `EP=${ep} > 1，token dispatch/combine 必须跨节点走 IB。跨节点路由概率 ${P(r.ep_cross_ratio*100)}（即每个token平均 ${(M.top_k*r.ep_cross_ratio).toFixed(1)} 个专家在远端节点）。`
+        : 'EP=1，无专家并行通信，所有专家本地执行。'}
+    </div>
   `);
 
   // Step 3: KV cache & PD 传输
@@ -629,7 +850,10 @@ function render(){
         <span class="fv">data_per_allreduce</span><span class="fo"> = 2×(TP−1)/TP × batch × hidden × dtype</span><br>
         <span class="fo">                   = 2×(${r.tp}−1)/${r.tp} × </span><span class="fn">${batch}</span><span class="fo"> × </span><span class="fn">${M.hidden}</span><span class="fo"> × </span><span class="fn">${db}B（${dtypeName}）</span><span class="fo"> = </span><span class="fr2">${GB(2*(r.tp-1)/r.tp*batch*M.hidden*db/1e9)} / step / layer</span><br><br>
         <span class="fv">tp_bw_per_step</span><span class="fo">     = data_per_allreduce × 2 × layers = </span><span class="fr2">${GB(2*(r.tp-1)/r.tp*batch*M.hidden*db*2*M.layers/1e9)} / step</span><br>
-        <span class="fv">decode_steps/sec</span><span class="fo">   = rps × decode_len = </span><span class="fn">${rps}</span><span class="fo"> × </span><span class="fn">${decode}</span><span class="fo"> = </span><span class="fn">${N(rps*decode,0)} steps/s</span><br>
+        <span class="fc">// steps/sec = 1 / step_time（集群每秒推进多少个全局同步step，与rps无关）</span><br>
+        <span class="fv">decode_steps/sec</span><span class="fo">   = 1 / decode_step_time = 1 / ${((r.decode_time_s/decode)*1000).toFixed(2)}ms = </span><span class="fn">${r.decode_steps_per_sec.toFixed(1)} steps/s</span><br>
+        <span class="fc">// TP AR 次数：MLA×61 + Dense FFN×3 = 64次，MoE FFN×58层走EP All-to-All不走AR</span><br>
+        <span class="fv">tp_ar_count</span><span class="fo">        = MLA×${M.layers} + DenseMLP×${M.dense_layers} = </span><span class="fn">${r.tp_ar_count} 次/step</span><br>
         <span class="fv">tp_bw_total</span><span class="fo">        = tp_bw_per_step × steps/sec = </span><span class="fn">${BW(r.tp_bw_GBs_total)}</span><br>
         <span class="fv">tp_ib_bw</span><span class="fo">           = tp_cross_node ? tp_bw_total : 0 = </span><span class="fr2">${BW(r.tp_ib_GBs)}</span>
       </div>
@@ -645,24 +869,30 @@ function render(){
   `);
 
   // Step 5: EP流量
-  const s5 = stepHTML(5,'var(--teal)','EP Dispatch + Combine 流量',`${BW(r.ep_bw_GBs)} IB`,`
+  const s5 = stepHTML(5,'var(--teal)','EP Dispatch + Combine 流量（跨节点激活值）',`${BW(r.ep_bw_GBs)} IB`,`
     <div class="fblock">
-      <div class="flabel">公式（All-to-All，每 decode step）</div>
+      <div class="flabel">关键：网络上传输的是 Token 激活值，不是专家权重</div>
       <div class="formula">
-        <span class="fc">// 每MoE层：每token路由到top_k个expert（dispatch），结果收回（combine）</span><br>
-        <span class="fv">ep_data_per_step</span><span class="fo"> = batch × (top_k / EP) × hidden × dtype × 2</span><span class="fc">  // 2=dispatch+combine</span><br>
-        <span class="fo">                 = </span><span class="fn">${batch}</span><span class="fo"> × (</span><span class="fn">${M.top_k}</span><span class="fo"> / </span><span class="fn">${r.ep}</span><span class="fo">) × </span><span class="fn">${M.hidden}</span><span class="fo"> × </span><span class="fn">${db}B（${dtypeName}）</span><span class="fo"> × 2 = </span><span class="fr2">${GB(batch*(M.top_k/r.ep)*M.hidden*db*2/1e9)} / step / layer</span><br><br>
-        <span class="fv">ep_bw_per_step</span><span class="fo">  = ep_data_per_step × moe_layers = × </span><span class="fn">${M.moe_layers}</span><span class="fo"> = </span><span class="fr2">${GB(batch*(M.top_k/r.ep)*M.hidden*db*2*M.moe_layers/1e9)} / step</span><br>
-        <span class="fv">ep_bw_total</span><span class="fo">     = ep_bw_per_step × steps/sec = </span><span class="fr2">${BW(r.ep_bw_GBs)}</span><br>
-        <span class="fv">ep_per_gpu</span><span class="fo">      = ep_bw_total / total_gpus = </span><span class="fn">${BW(r.ep_bw_GBs)}</span><span class="fo"> / </span><span class="fn">${total_gpus}</span><span class="fo"> = </span><span class="fr2">${BW(r.ep_per_gpu)}</span>
+        <span class="fc">// 每MoE层，每token发到top_k=8个专家的激活值（dispatch）</span><br>
+        <span class="fc">// 跨节点部分 = top_k × (EP-1)/EP（发往其他节点的专家）× hidden × dtype</span><br>
+        <span class="fv">dispatch/step/layer</span><span class="fo"> = batch × top_k × cross_ratio × hidden × dtype</span><br>
+        <span class="fo">                    = </span><span class="fn">${batch}/${dNodes}</span><span class="fo"> × </span><span class="fn">${M.top_k}</span><span class="fo"> × </span><span class="fn">${r.ep_cross_ratio.toFixed(2)}</span><span class="fo"> × </span><span class="fn">${M.hidden}</span><span class="fo"> × </span><span class="fn">${db}B</span><span class="fo"> = </span><span class="fr2">${GB(r.ep_dispatch_per_step_GB)} / step / layer (单D节点)</span><br>
+        <span class="fv">combine/step/layer</span><span class="fo">  = 同上（结果收回，对称）= </span><span class="fr2">${GB(r.ep_combine_per_step_GB)} / step / layer</span><br><br>
+        <span class="fv">ep_bw_per_step</span><span class="fo">      = (dispatch + combine) × moe_layers</span><br>
+        <span class="fo">                    = (${GB(r.ep_dispatch_per_step_GB)} + ${GB(r.ep_combine_per_step_GB)}) × ${M.moe_layers} = </span><span class="fr2">${GB((r.ep_dispatch_per_step_GB+r.ep_combine_per_step_GB)*M.moe_layers)} / step</span><br>
+        <span class="fv">decode_steps/sec</span><span class="fo">    = 1 / step_time = </span><span class="fn">${r.decode_steps_per_sec.toFixed(1)} steps/s</span><br>
+        <span class="fv">ep_bw_total</span><span class="fo">         = ep_bw_per_step × steps/sec = </span><span class="fr2">${BW(r.ep_bw_GBs)}</span><br>
+        <span class="fv">ep_per_gpu</span><span class="fo">          = ep_bw_total / D侧总卡数 = ${BW(r.ep_bw_GBs)} / ${r.d_total_gpus}卡 = </span><span class="fr2">${BW(r.ep_per_gpu)}</span><span class="fc">  （P卡不参与）</span>
       </div>
     </div>
     <div class="mgrid">
-      <div class="mc hi"><div class="mc-l">EP 全集群总流量</div><div class="mc-v">${BW(r.ep_bw_GBs)}</div><div class="mc-s">${M.moe_layers}层MoE × dispatch+combine</div></div>
-      <div class="mc hi"><div class="mc-l">每卡 EP IB 分量</div><div class="mc-v">${BW(r.ep_per_gpu)}</div><div class="mc-s">${total_gpus} 卡均摊</div></div>
+      <div class="mc hi"><div class="mc-l">EP 全集群总流量</div><div class="mc-v">${BW(r.ep_bw_GBs)}</div><div class="mc-s">${M.moe_layers}层 × dispatch+combine</div></div>
+      <div class="mc hi"><div class="mc-l">每张D卡 EP IB</div><div class="mc-v">${BW(r.ep_per_gpu)}</div><div class="mc-s">${r.d_total_gpus}卡（D侧）均摊</div></div>
+      <div class="mc"><div class="mc-l">单层单步激活值大小</div><div class="mc-v">${GB(r.ep_dispatch_per_step_GB*2)}</div><div class="mc-s">dispatch+combine / layer / step</div></div>
+      <div class="mc"><div class="mc-l">跨节点路由概率</div><div class="mc-v">${P(r.ep_cross_ratio*100)}</div><div class="mc-s">top_k中平均 ${(M.top_k*r.ep_cross_ratio).toFixed(1)} 个专家在远端</div></div>
     </div>
-    ${epMode==='off'?'<div class="alert warn">EP 已关闭，无专家并行通信。但每卡需本地加载所有256个专家的权重（显存压力极大）。</div>':''}
-    <div class="alert info">EP 流量随 batch 大小线性增长，随 EP 增大而增大（EP 越大每卡分到的 token 越少，但总通信量不变）。DeepSeek 论文指出通过 compute-communication overlap 可将 EP 延迟隐藏在计算中。</div>
+    ${ep<=1?'<div class="alert warn">EP=1，无专家并行通信，但每卡需本地加载全部专家权重，显存压力极大。</div>':''}
+    <div class="alert info">EP 传输的是激活值（每token约 ${Math.round(M.hidden*db/1024)} KB），不是专家权重（权重只在初始化时加载，推理时不移动）。因此 EP IB 流量处于 GB/s 量级而非 TB/s。</div>
   `);
 
   // Step 6: 汇总单卡网口
@@ -716,11 +946,12 @@ function render(){
     </div>
   `);
 
-  document.getElementById('results').innerHTML = summary + s1 + s2 + s3 + s4 + s5 + s6;
+  document.getElementById('results').innerHTML = summary + s0 + s1 + s2 + s3 + s4 + s5 + s6;
 }
 
 // Bind
 function bs(id,outId,fn){ const e=document.getElementById(id),o=document.getElementById(outId); e.addEventListener('input',()=>{o.textContent=fn(+e.value);render();}); }
+bs('mfu','mfu-out',v=>v+'%');
 bs('prefill','prefill-out',v=>v.toLocaleString('zh-CN'));
 bs('decode','decode-out',v=>v.toLocaleString('zh-CN'));
 bs('batch','batch-out',v=>v);
@@ -728,9 +959,9 @@ bs('rps','rps-out',v=>v+' r/s');
 bs('p-nodes','p-nodes-out',v=>v+' 节点');
 bs('d-nodes','d-nodes-out',v=>v+' 节点');
 bs('hit-rate','hit-rate-out',v=>v+'%');
-['gpus-per-node','nic-bw','hit-xfer','dtype-sel'].forEach(id=>document.getElementById(id).addEventListener('change',render));
+['gpus-per-node','nic-bw','hit-xfer','dtype-sel','tp-sel','ep-sel'].forEach(id=>document.getElementById(id).addEventListener('change',render));
 
-setEP('A');
+render();
 </script>
 </body>
 </html>
