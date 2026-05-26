@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepSeek-V3 网络流量计算器</title>
+<style>
+  :root {
+    --bg:     #0d0f14;
+    --bg2:    #13161e;
+    --bg3:    #1a1d28;
+    --bg4:    #202432;
+    --border: #252a3a;
+    --border2:#2e3550;
+    --text:   #dde1f0;
+    --text2:  #8892b0;
+    --text3:  #4a5470;
+    --blue:   #5b9cf6;
+    --blue2:  #1a304d;
+    --teal:   #2fd4a4;
+    --teal2:  #0c3326;
+    --amber:  #f5a623;
+    --amber2: #3a2508;
+    --red:    #f06a6a;
+    --red2:   #3a1414;
+    --green:  #5cdb8f;
+    --green2: #0f3322;
+    --purple: #a78bfa;
+    --purple2:#1e1540;
+    --mono:   'JetBrains Mono','Fira Code',monospace;
+    --sans:   'IBM Plex Sans','PingFang SC',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.65;}
+  body{max-width:1280px;margin:0 auto;padding:2rem 1.5rem 5rem;}
+
+  /* Header */
+  .hdr{padding-bottom:1.5rem;margin-bottom:2rem;border-bottom:1px solid var(--border);}
+  .hdr h1{font-size:20px;font-weight:600;letter-spacing:-0.2px;}
+  .hdr p{font-size:13px;color:var(--text2);margin-top:4px;}
+  .chips{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .chip{font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);}
+  .chip.fixed{border-color:var(--blue);color:var(--blue);background:var(--blue2);}
+
+  /* Layout */
+  .layout{display:grid;grid-template-columns:320px 1fr;gap:1.5rem;align-items:start;}
+  @media(max-width:860px){.layout{grid-template-columns:1fr;}}
+
+  /* Panel */
+  .panel{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:1rem;}
+  .ph{padding:11px 15px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+  .pn{width:20px;height:20px;border-radius:50%;background:var(--blue2);border:1px solid var(--blue);color:var(--blue);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .pt{font-size:13px;font-weight:500;}
+  .pb{padding:13px 15px;}
+
+  /* Form */
+  .field{margin-bottom:13px;}
+  .field:last-child{margin-bottom:0;}
+  .field label{display:block;font-size:12px;color:var(--text2);margin-bottom:5px;}
+  .field select,.field input[type=number]{
+    width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:6px;
+    color:var(--text);padding:7px 10px;font-size:13px;font-family:var(--sans);outline:none;
+    transition:border-color .15s;
+  }
+  .field select:focus,.field input:focus{border-color:var(--blue);}
+  .field select option{background:var(--bg3);}
+  .sr{display:flex;align-items:center;gap:10px;}
+  .sr input[type=range]{flex:1;-webkit-appearance:none;height:3px;border-radius:2px;background:var(--border2);outline:none;}
+  .sr input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--blue);cursor:pointer;border:2px solid var(--bg2);}
+  .sv{font-size:12px;font-family:var(--mono);color:var(--blue);min-width:70px;text-align:right;}
+  .fr{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+
+  /* Fixed params box */
+  .fixed-box{background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:10px 12px;font-size:12px;font-family:var(--mono);}
+  .fb-row{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--border);}
+  .fb-row:last-child{border-bottom:none;}
+  .fb-k{color:var(--text3);}
+  .fb-v{color:var(--teal);}
+
+  /* Toggle switch */
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;}
+  .toggle-label{font-size:13px;color:var(--text2);}
+  .toggle-opts{display:flex;gap:4px;}
+  .topt{font-size:12px;padding:4px 12px;border-radius:6px;cursor:pointer;border:1px solid var(--border2);color:var(--text2);background:transparent;transition:all .15s;}
+  .topt.active{background:var(--blue);border-color:var(--blue);color:#fff;}
+
+  /* Results */
+  .results{display:flex;flex-direction:column;gap:1.25rem;}
+
+  /* Summary cards */
+  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1.5rem;}
+  .scard{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:12px 14px;}
+  .scard.hi{border-color:var(--teal);}
+  .scard.warn{border-color:var(--amber);}
+  .scard.danger{border-color:var(--red);}
+  .scard.purple{border-color:var(--purple);}
+  .sc-label{font-size:11px;color:var(--text2);margin-bottom:5px;line-height:1.4;}
+  .sc-val{font-size:19px;font-weight:600;font-family:var(--mono);color:var(--text);}
+  .scard.hi .sc-val{color:var(--teal);}
+  .scard.warn .sc-val{color:var(--amber);}
+  .scard.danger .sc-val{color:var(--red);}
+  .scard.purple .sc-val{color:var(--purple);}
+  .sc-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+
+  /* Step */
+  .step{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+  .step-hd{padding:11px 15px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+  .step-hd-l{display:flex;align-items:center;gap:10px;}
+  .snum{font-size:11px;font-family:var(--mono);color:var(--text3);background:var(--bg4);padding:2px 8px;border-radius:4px;border:1px solid var(--border);white-space:nowrap;}
+  .stitle{font-size:13px;font-weight:500;}
+  .spreview{font-size:12px;font-family:var(--mono);color:var(--teal);}
+  .chev{font-size:10px;color:var(--text3);transition:transform .2s;margin-left:8px;}
+  .chev.open{transform:rotate(180deg);}
+  .step-bd{padding:14px 15px;display:none;}
+  .step-bd.open{display:block;}
+
+  /* Formula */
+  .fblock{background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:12px 14px;margin-bottom:12px;}
+  .flabel{font-size:11px;color:var(--text3);margin-bottom:7px;letter-spacing:.04em;}
+  .formula{font-family:var(--mono);font-size:12.5px;line-height:2.1;color:var(--text);}
+  .fv{color:var(--blue);}
+  .fn{color:var(--teal);}
+  .fo{color:var(--text3);}
+  .fr2{color:var(--amber);font-weight:600;}
+  .fc{color:var(--text3);font-size:11px;}
+
+  /* Metrics */
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px;margin-bottom:12px;}
+  .mc{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:11px 13px;}
+  .mc.hi{border-color:var(--teal);}
+  .mc.warn{border-color:var(--amber);}
+  .mc.danger{border-color:var(--red);}
+  .mc.purple{border-color:var(--purple);}
+  .mc-l{font-size:11px;color:var(--text2);margin-bottom:4px;line-height:1.4;}
+  .mc-v{font-size:18px;font-weight:600;font-family:var(--mono);color:var(--text);}
+  .mc.hi .mc-v{color:var(--teal);}
+  .mc.warn .mc-v{color:var(--amber);}
+  .mc.danger .mc-v{color:var(--red);}
+  .mc.purple .mc-v{color:var(--purple);}
+  .mc-s{font-size:11px;color:var(--text3);margin-top:2px;}
+
+  /* Var table */
+  .vtbl{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px;}
+  .vtbl th{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--text3);text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--border);}
+  .vtbl td{padding:6px 8px 6px 0;border-bottom:1px solid var(--border);vertical-align:top;}
+  .vtbl tr:last-child td{border-bottom:none;}
+  .vs{font-family:var(--mono);color:var(--blue);white-space:nowrap;}
+  .vv{font-family:var(--mono);color:var(--teal);font-size:11px;}
+  .vn{color:var(--text3);font-size:11px;}
+
+  /* Alert */
+  .alert{padding:9px 13px;border-radius:7px;font-size:12px;line-height:1.6;margin-top:10px;}
+  .alert.warn{background:var(--amber2);border:1px solid var(--amber);color:#d4a060;}
+  .alert.ok{background:var(--teal2);border:1px solid var(--teal);color:var(--teal);}
+  .alert.danger{background:var(--red2);border:1px solid var(--red);color:var(--red);}
+  .alert.info{background:var(--blue2);border:1px solid var(--blue);color:var(--blue);}
+
+  /* Bar */
+  .bwrap{margin:12px 0;}
+  .brow{margin-bottom:10px;}
+  .blrow{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-bottom:4px;}
+  .bval{font-family:var(--mono);color:var(--text);}
+  .btrack{height:16px;background:var(--bg4);border-radius:3px;overflow:hidden;border:1px solid var(--border);}
+  .bfill{height:100%;border-radius:2px;transition:width .4s ease;}
+  .b-pd{background:#5b9cf6;}
+  .b-tp{background:#a78bfa;}
+  .b-ep{background:#2fd4a4;}
+  .b-total{background:linear-gradient(90deg,#5b9cf6,#a78bfa,#2fd4a4);}
+  .bnote{font-size:11px;color:var(--text3);margin-top:3px;}
+
+  /* Network diagram */
+  .netdiag{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px;}
+  .nd-title{font-size:12px;color:var(--text2);margin-bottom:10px;}
+  .nd-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;}
+  .nd-box{padding:4px 10px;border-radius:5px;font-family:var(--mono);font-size:11px;white-space:nowrap;}
+  .nd-p{background:var(--blue2);border:1px solid var(--blue);color:var(--blue);}
+  .nd-d{background:var(--teal2);border:1px solid var(--teal);color:var(--teal);}
+  .nd-arrow{color:var(--text3);font-size:16px;flex:1;text-align:center;}
+  .nd-bw{font-family:var(--mono);color:var(--amber);font-size:12px;}
+
+  /* Divider */
+  .sdiv{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin:4px 0 10px;display:flex;align-items:center;gap:8px;}
+  .sdiv::after{content:'';flex:1;height:1px;background:var(--border);}
+
+  ::-webkit-scrollbar{width:5px;height:5px;}
+  ::-webkit-scrollbar-track{background:var(--bg);}
+  ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>DeepSeek-V3 网络流量计算器</h1>
+  <p>PD 分离场景 · 逐步展示所有跨节点流量计算 · 用于数据中心网络规划</p>
+  <div class="chips">
+    <span class="chip fixed">DeepSeek-V3 固定参数</span>
+    <span class="chip fixed">671B 总参数 / 37B activated</span>
+    <span class="chip fixed">61层 / 58层MoE / top-k=8</span>
+    <span class="chip fixed">FP8/BF16 · 64GB HBM</span>
+    <span class="chip">离线可用 v1.1</span>
+  </div>
+</div>
+
+<div class="layout">
+
+<!-- ══ LEFT ══ -->
+<div>
+
+  <!-- Fixed params -->
+  <div class="panel">
+    <div class="ph"><div class="pn">M</div><div class="pt">模型固定参数（DeepSeek-V3）</div></div>
+    <div class="pb">
+      <div class="fixed-box">
+        <div class="fb-row"><span class="fb-k">总参数</span><span class="fb-v">671 B</span></div>
+        <div class="fb-row"><span class="fb-k">activated 参数</span><span class="fb-v">37 B / token</span></div>
+        <div class="fb-row"><span class="fb-k">Transformer 层数 L</span><span class="fb-v">61</span></div>
+        <div class="fb-row"><span class="fb-k">MoE 层数</span><span class="fb-v">58（前3层dense）</span></div>
+        <div class="fb-row"><span class="fb-k">路由专家数</span><span class="fb-v">256</span></div>
+        <div class="fb-row"><span class="fb-k">共享专家数</span><span class="fb-v">1</span></div>
+        <div class="fb-row"><span class="fb-k">top-k（每token激活）</span><span class="fb-v">8</span></div>
+        <div class="fb-row"><span class="fb-k">hidden_dim</span><span class="fb-v">7168</span></div>
+        <div class="fb-row"><span class="fb-k">专家 FFN intermediate</span><span class="fb-v">2048</span></div>
+        <div class="fb-row"><span class="fb-k">MLA KV 压缩维度</span><span class="fb-v">512</span></div>
+      </div>
+      <div class="field" style="margin-top:12px;">
+        <label>数据精度（权重 + KV cache）</label>
+        <select id="dtype-sel">
+          <option value="1">FP8（1 B/元素，推荐）</option>
+          <option value="2">BF16（2 B/元素）</option>
+          <option value="0.5">FP4（0.5 B/元素，实验性）</option>
+        </select>
+      </div>
+      <div id="dtype-note" style="font-size:11px;color:var(--text2);padding:6px 10px;background:var(--bg3);border-radius:6px;border:1px solid var(--border);line-height:1.6;"></div>
+    </div>
+  </div>
+
+  <!-- GPU -->
+  <div class="panel">
+    <div class="ph"><div class="pn">G</div><div class="pt">GPU 配置</div></div>
+    <div class="pb">
+      <div class="fixed-box" style="margin-bottom:12px;">
+        <div class="fb-row"><span class="fb-k">单卡 HBM</span><span class="fb-v">64 GB</span></div>
+        <div class="fb-row"><span class="fb-k">HBM 带宽</span><span class="fb-v">1,800 GB/s</span></div>
+        <div class="fb-row"><span class="fb-k">BF16 算力</span><span class="fb-v">240 TFLOPS（OAM）</span></div>
+        <div class="fb-row"><span class="fb-k">FP8 算力</span><span class="fb-v">560 TOPS（OAM）</span></div>
+        <div class="fb-row"><span class="fb-k">节点内互联</span><span class="fb-v">MetaXLink（8卡全互联）</span></div>
+      </div>
+      <div class="field">
+        <label>每节点 GPU 数</label>
+        <select id="gpus-per-node">
+          <option value="8" selected>8 卡 / 节点（标准配置）</option>
+          <option value="16">16 卡 / 节点</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>每卡网口带宽（单向，IB）</label>
+        <select id="nic-bw">
+          <option value="50">400G IB NDR（≈50 GB/s）</option>
+          <option value="100">800G IB XDR（≈100 GB/s）</option>
+          <option value="25">200G IB HDR（≈25 GB/s）</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workload -->
+  <div class="panel">
+    <div class="ph"><div class="pn">W</div><div class="pt">推理负载参数</div></div>
+    <div class="pb">
+      <div class="field">
+        <label>Prefill 长度（prompt tokens）</label>
+        <div class="sr"><input type="range" id="prefill" min="512" max="65536" step="512" value="4096"><span class="sv" id="prefill-out">4,096</span></div>
+      </div>
+      <div class="field">
+        <label>Decode 长度（generation tokens）</label>
+        <div class="sr"><input type="range" id="decode" min="128" max="8192" step="128" value="1024"><span class="sv" id="decode-out">1,024</span></div>
+      </div>
+      <div class="field">
+        <label>并发请求数（batch size，全集群）</label>
+        <div class="sr"><input type="range" id="batch" min="1" max="512" step="1" value="128"><span class="sv" id="batch-out">128</span></div>
+      </div>
+      <div class="field">
+        <label>请求到达率（req/s）</label>
+        <div class="sr"><input type="range" id="rps" min="1" max="500" step="1" value="50"><span class="sv" id="rps-out">50 r/s</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PD -->
+  <div class="panel">
+    <div class="ph"><div class="pn">P</div><div class="pt">PD 分离配置</div></div>
+    <div class="pb">
+      <div class="field">
+        <label>Prefill 节点数</label>
+        <div class="sr"><input type="range" id="p-nodes" min="1" max="32" step="1" value="4"><span class="sv" id="p-nodes-out">4 节点</span></div>
+      </div>
+      <div class="field">
+        <label>Decode 节点数</label>
+        <div class="sr"><input type="range" id="d-nodes" min="1" max="64" step="1" value="8"><span class="sv" id="d-nodes-out">8 节点</span></div>
+      </div>
+      <div class="field">
+        <label>KV Cache 命中率</label>
+        <div class="sr"><input type="range" id="hit-rate" min="0" max="100" step="1" value="0"><span class="sv" id="hit-rate-out">0%</span></div>
+      </div>
+      <div class="field">
+        <label>命中 KV 是否仍需传输？</label>
+        <select id="hit-xfer">
+          <option value="no">不传（已在 Decode 侧）</option>
+          <option value="yes">仍传（在磁盘/远端）</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- EP Mode -->
+  <div class="panel">
+    <div class="ph"><div class="pn">E</div><div class="pt">EP 专家并行策略</div></div>
+    <div class="pb">
+      <div class="toggle-row">
+        <span class="toggle-label">EP 并行方案</span>
+        <div class="toggle-opts">
+          <button class="topt active" id="ep-btn-a" onclick="setEP('A')">方案 A</button>
+          <button class="topt" id="ep-btn-b" onclick="setEP('B')">方案 B</button>
+          <button class="topt" id="ep-btn-off" onclick="setEP('off')">不用EP</button>
+        </div>
+      </div>
+      <div id="ep-desc" style="font-size:12px;color:var(--text2);padding:8px 10px;background:var(--bg3);border-radius:6px;border:1px solid var(--border);line-height:1.6;"></div>
+    </div>
+  </div>
+
+</div><!-- end left -->
+
+<!-- ══ RIGHT ══ -->
+<div class="results" id="results"></div>
+
+</div><!-- end layout -->
+
+<script>
+// ── 固定模型参数 ──
+const M = {
+  total_params_B: 671,
+  activated_B:    37,
+  layers:         61,
+  moe_layers:     58,
+  dense_layers:   3,
+  n_experts:      256,
+  n_shared:       1,
+  top_k:          8,
+  hidden:         7168,
+  ffn_inter:      2048,
+  kv_latent_dim:  512,
+  dtype_bytes:    2,    // BF16
+};
+const GPU = { hbm: 64, bw_GBs: 1800, bf16_tflops: 240 };
+
+let epMode = 'A';
+
+function setEP(m){
+  epMode = m;
+  ['a','b','off'].forEach(x=>{
+    document.getElementById('ep-btn-'+x).classList.toggle('active', x===m);
+  });
+  const desc = document.getElementById('ep-desc');
+  if(m==='A') desc.innerHTML='<b style="color:var(--teal)">方案 A：EP = 总卡数（最大专家并行）</b><br>每张卡负责 256/总卡数 个专家。Token 在集群所有卡间 dispatch，IB 流量最大，但每卡专家显存压力最小。<br><span style="color:var(--amber)">DeepSeek 官方生产推荐方式。</span>';
+  else if(m==='B') desc.innerHTML='<b style="color:var(--purple)">方案 B：EP = 总卡数 / TP（与TP正交）</b><br>每个 TP 组内共享专家，dispatch 范围缩小到 EP 组内。IB 流量较小，但每卡需承载更多专家权重。';
+  else desc.innerHTML='<b style="color:var(--text2)">不使用 EP（单节点内专家全部复制）</b><br>每节点完整加载所有激活专家，无跨节点 EP 通信，但显存压力极大。适合小规模测试。';
+  render();
+}
+
+// ── helpers ──
+function N(n,d=1){ if(isNaN(n)||n===undefined) return '—'; return n.toLocaleString('zh-CN',{maximumFractionDigits:d}); }
+function GB(n){
+  if(isNaN(n)||n===undefined) return '—';
+  if(n>=1024) return (n/1024).toFixed(2)+' TB';
+  if(n>=1)    return n.toFixed(2)+' GB';
+  if(n>=0.001) return (n*1024).toFixed(1)+' MB';
+  return (n*1024*1024).toFixed(0)+' KB';
+}
+function BW(gbps){
+  if(isNaN(gbps)||gbps===undefined) return '—';
+  if(gbps>=1000) return (gbps/1000).toFixed(2)+' TB/s';
+  if(gbps<1)     return (gbps*1000).toFixed(0)+' MB/s';
+  return gbps.toFixed(2)+' GB/s';
+}
+function P(v){ return Math.round(v)+'%'; }
+function ceil2(n){ let p=1; while(p<n) p*=2; return p; }
+
+function getP(){
+  return {
+    gpn:    +document.getElementById('gpus-per-node').value,
+    nic:    +document.getElementById('nic-bw').value,
+    dtype:  +document.getElementById('dtype-sel').value,
+    prefill:+document.getElementById('prefill').value,
+    decode: +document.getElementById('decode').value,
+    batch:  +document.getElementById('batch').value,
+    rps:    +document.getElementById('rps').value,
+    pNodes: +document.getElementById('p-nodes').value,
+    dNodes: +document.getElementById('d-nodes').value,
+    hitRate:+document.getElementById('hit-rate').value/100,
+    hitXfer:document.getElementById('hit-xfer').value,
+  };
+}
+
+function compute(p){
+  const {gpn,nic,dtype,prefill,decode,batch,rps,pNodes,dNodes,hitRate,hitXfer}=p;
+  const db = dtype; // dtype bytes，动态精度
+
+  // ── STEP 1: 权重显存 ──
+  const weight_GB = M.total_params_B * 1e9 * db / 1e9;  // GB
+  const min_tp_raw = weight_GB / GPU.hbm;
+  const min_tp = ceil2(Math.ceil(min_tp_raw));
+  const tp = min_tp;
+  const total_gpus = (pNodes + dNodes) * gpn;
+  const tp_cross_node = tp > gpn;
+  const tp_nodes = Math.ceil(tp / gpn);
+
+  // ── STEP 2: EP 配置 ──
+  let ep;
+  if(epMode==='A')   ep = total_gpus;
+  else if(epMode==='B') ep = Math.max(1, Math.floor(total_gpus / tp));
+  else ep = 1;
+
+  const experts_per_gpu = ep > 0 ? M.n_experts / ep : M.n_experts;
+
+  // ── STEP 3: KV cache & PD 传输 (Tool1逻辑) ──
+  // MLA: 只缓存潜变量 kv_latent_dim，而非 n_heads × d_head
+  // bytes_per_token = 2 (K+V) × layers × kv_latent_dim × dtype
+  // MLA实际上只缓存一个压缩向量：L × kv_latent_dim × dtype
+  const kv_bpt = M.layers * M.kv_latent_dim * db; // MLA only stores latent
+  const kv_prefill_GB  = kv_bpt * prefill / 1e9;
+  const kv_full_req_GB = kv_bpt * (prefill + decode) / 1e9;
+  const kv_per_gpu_GB  = kv_full_req_GB * batch / tp;
+
+  const kv_miss_GB     = kv_bpt * prefill * (1 - hitRate) / 1e9;
+  const kv_hit_xfer_GB = hitXfer==='yes' ? kv_bpt * prefill * hitRate / 1e9 : 0;
+  const kv_actual_GB   = kv_miss_GB + kv_hit_xfer_GB;
+
+  const pd_bw_GBs      = kv_actual_GB * rps;   // 全集群 PD 流量
+  const pd_per_pnode   = pd_bw_GBs / pNodes;   // 每个P节点出口
+  const pd_per_gpu     = pd_per_pnode / gpn;    // 每卡 PD 流量
+  const net_save       = kv_prefill_GB > 0 ? (kv_prefill_GB - kv_actual_GB)/kv_prefill_GB : 0;
+
+  // ── STEP 4: TP All-Reduce 流量（跨节点部分）──
+  // 每层2次All-Reduce (attn + FFN)
+  // 每次All-Reduce: 2×(TP-1)/TP × batch_tokens × hidden × dtype
+  // batch_tokens 用 prefill+decode 均值估算单步 = batch 个请求同时推理
+  // Prefill阶段: batch × prefill tokens；Decode阶段每步: batch tokens
+  // 这里用稳态Decode步算（更保守/更常见）
+  const tp_data_per_allreduce = 2 * (tp-1)/tp * batch * M.hidden * db; // bytes per step
+  const tp_bw_per_step_GB = tp_data_per_allreduce * 2 * M.layers / 1e9; // 2× allreduce per layer，per decode step
+  // 每秒decode步数 = rps × decode (连续流水线近似)
+  const decode_steps_per_sec = rps * decode;
+  const tp_bw_GBs_total = tp_bw_per_step_GB * decode_steps_per_sec;
+  // 节点内MetaXLink消化；只有跨节点部分走IB
+  const tp_ib_GBs = tp_cross_node ? tp_bw_GBs_total : 0;
+  const tp_per_gpu_ib = tp_ib_GBs / total_gpus;
+
+  // ── STEP 5: EP Dispatch + Combine 流量 ──
+  // 每个MoE层，每token发到top_k个expert（scatter），结果收回（gather）
+  // dispatch: batch_tokens × top_k × hidden × dtype  per MoE layer
+  // combine:  同上
+  // ep=1时无跨卡通信
+  let ep_bw_GBs = 0;
+  let ep_per_gpu = 0;
+  if(ep > 1 && epMode !== 'off'){
+    // All-to-All: 每卡发出 = batch_tokens × top_k/ep × hidden × dtype × moe_layers × 2(dispatch+combine)
+    // 稳态decode: batch tokens per step
+    const ep_data_per_step = batch * M.top_k / ep * M.hidden * db * 2; // dispatch+combine bytes
+    const ep_bw_per_step_GB = ep_data_per_step * M.moe_layers / 1e9;
+    ep_bw_GBs = ep_bw_per_step_GB * decode_steps_per_sec;
+    ep_per_gpu = ep_bw_GBs / total_gpus;
+  }
+
+  // ── STEP 6: 汇总每卡 IB 流量 ──
+  const per_gpu_total_ib = pd_per_gpu + tp_per_gpu_ib + ep_per_gpu;
+  const nic_util = nic > 0 ? per_gpu_total_ib / nic * 100 : 0;
+
+  return {
+    weight_GB, min_tp_raw, tp, tp_cross_node, tp_nodes, ep,
+    experts_per_gpu, total_gpus,
+    kv_bpt, kv_prefill_GB, kv_full_req_GB, kv_per_gpu_GB,
+    kv_miss_GB, kv_hit_xfer_GB, kv_actual_GB, net_save,
+    pd_bw_GBs, pd_per_pnode, pd_per_gpu,
+    tp_bw_GBs_total, tp_ib_GBs, tp_per_gpu_ib,
+    ep_bw_GBs, ep_per_gpu,
+    per_gpu_total_ib, nic_util,
+  };
+}
+
+function stepHTML(num,color,title,preview,body){
+  return `<div class="step">
+    <div class="step-hd" onclick="tog(this)">
+      <div class="step-hd-l">
+        <span class="snum">STEP ${num}</span>
+        <span class="stitle">${title}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="font-size:12px;font-family:var(--mono);color:${color}">${preview}</span>
+        <span class="chev open">▼</span>
+      </div>
+    </div>
+    <div class="step-bd open">${body}</div>
+  </div>`;
+}
+function tog(hd){
+  const bd=hd.nextElementSibling, ch=hd.querySelector('.chev');
+  const o=bd.classList.contains('open');
+  bd.classList.toggle('open',!o); ch.classList.toggle('open',!o);
+}
+
+function barRow(label,val,maxVal,cls,note){
+  const pct = maxVal>0 ? Math.min(val/maxVal*100,100).toFixed(1) : 0;
+  return `<div class="brow">
+    <div class="blrow"><span>${label}</span><span class="bval">${BW(val)}</span></div>
+    <div class="btrack"><div class="bfill ${cls}" style="width:${pct}%"></div></div>
+    ${note?`<div class="bnote">${note}</div>`:''}
+  </div>`;
+}
+
+function render(){
+  const p = getP();
+  const r = compute(p);
+  const {gpn,nic,dtype,prefill,decode,batch,rps,pNodes,dNodes,hitRate,hitXfer}=p;
+  const db = dtype;
+  const dtypeName = db===1?'FP8':db===2?'BF16':'FP4';
+  const total_gpus = r.total_gpus;
+
+  // dtype note
+  const dtypeNoteEl = document.getElementById('dtype-note');
+  if(dtypeNoteEl){
+    if(db===1) dtypeNoteEl.innerHTML='<b style="color:var(--teal)">FP8</b>：权重和KV cache均以1B存储，显存需求减半，是推荐精度。';
+    else if(db===2) dtypeNoteEl.innerHTML='<b style="color:var(--blue)">BF16</b>：标准精度，精度最高，但显存占用是FP8的2倍。';
+    else dtypeNoteEl.innerHTML='<b style="color:var(--amber)">FP4</b>：显存最小，但精度损失较大，生产环境谨慎使用。';
+  }
+
+  // Summary
+  const nicCls = r.nic_util>80?'danger':r.nic_util>50?'warn':'hi';
+  const summary = `
+  <div class="summary-grid">
+    <div class="scard hi"><div class="sc-label">最小 TP</div><div class="sc-val">${r.tp}</div><div class="sc-sub">${r.tp_cross_node?'跨节点（走IB）':'节点内（MetaXLink）'}</div></div>
+    <div class="scard"><div class="sc-label">EP 并行度</div><div class="sc-val">${r.ep}</div><div class="sc-sub">方案 ${epMode==='off'?'关闭':epMode}，每卡 ${r.experts_per_gpu.toFixed(1)} 个专家</div></div>
+    <div class="scard"><div class="sc-label">PD 跨节点带宽</div><div class="sc-val">${BW(r.pd_bw_GBs)}</div><div class="sc-sub">全集群 ${pNodes}P + ${dNodes}D 节点</div></div>
+    <div class="scard purple"><div class="sc-label">TP IB 流量</div><div class="sc-val">${BW(r.tp_ib_GBs)}</div><div class="sc-sub">${r.tp_cross_node?'跨节点 All-Reduce':'节点内，不走IB'}</div></div>
+    <div class="scard hi"><div class="sc-label">EP IB 流量</div><div class="sc-val">${BW(r.ep_bw_GBs)}</div><div class="sc-sub">MoE Dispatch + Combine</div></div>
+    <div class="scard ${nicCls}"><div class="sc-label">单卡网口压力</div><div class="sc-val">${BW(r.per_gpu_total_ib)}</div><div class="sc-sub">NIC 利用率 ${r.nic_util.toFixed(0)}%（上限 ${BW(nic)}）</div></div>
+  </div>`;
+
+  // Step 1: 权重显存 → TP
+  const s1 = stepHTML(1,'var(--teal)','权重显存 → 最小 TP 数',`TP = ${r.tp}（${r.tp_cross_node?'跨节点':'节点内'}）`,`
+    <div class="fblock">
+      <div class="flabel">公式</div>
+      <div class="formula">
+        <span class="fv">weight_size</span><span class="fo"> = total_params × dtype_bytes</span><br>
+        <span class="fo">             = </span><span class="fn">${M.total_params_B}B</span><span class="fo"> × </span><span class="fn">${db}B</span><span class="fo"> = </span><span class="fr2">${GB(r.weight_GB)}</span><span class="fc">  （${dtypeName}，含所有专家权重）</span><br><br>
+        <span class="fv">min_tp_raw</span><span class="fo">  = weight_size / gpu_hbm = </span><span class="fn">${GB(r.weight_GB)}</span><span class="fo"> / </span><span class="fn">${GPU.hbm}GB</span><span class="fo"> = </span><span class="fn">${r.min_tp_raw.toFixed(1)}</span><br>
+        <span class="fv">TP</span><span class="fo">          = ceil_to_power2(min_tp_raw) = </span><span class="fr2">${r.tp}</span><span class="fc">  （TP必须是2的幂）</span><br><br>
+        <span class="fv">tp_cross_node</span><span class="fo"> = TP &gt; gpus_per_node = ${r.tp} &gt; ${gpn} = </span><span class="fr2">${r.tp_cross_node?'TRUE → TP通信走IB':'FALSE → MetaXLink内部'}</span>
+      </div>
+    </div>
+    <div class="mgrid">
+      <div class="mc hi"><div class="mc-l">模型权重总大小</div><div class="mc-v">${GB(r.weight_GB)}</div><div class="mc-s">671B × ${db}B/元素（${dtypeName}）</div></div>
+      <div class="mc hi"><div class="mc-l">最小 TP（原始）</div><div class="mc-v">${r.min_tp_raw.toFixed(1)}</div><div class="mc-s">向上取2的幂 → ${r.tp}</div></div>
+      <div class="mc ${r.tp_cross_node?'warn':'hi'}"><div class="mc-l">TP 跨节点？</div><div class="mc-v">${r.tp_cross_node?'是':'否'}</div><div class="mc-s">TP=${r.tp}，${gpn}卡/节点，需 ${r.tp_nodes} 节点</div></div>
+    </div>
+    ${db===1?'<div class="alert ok">FP8 精度：权重从 BF16 的 '+GB(M.total_params_B*2)+' 压缩至 '+GB(r.weight_GB)+'，TP 需求从32降至 '+r.tp+'，节省显存 50%。</div>':''}
+    <div class="alert ${r.tp_cross_node?'warn':'ok'}">
+      ${r.tp_cross_node
+        ? `TP=${r.tp} > ${gpn}卡/节点，TP All-Reduce 必须跨节点走 IB。每个 TP 组横跨 ${r.tp_nodes} 个节点。`
+        : `TP=${r.tp} ≤ ${gpn}卡/节点，TP All-Reduce 在节点内 MetaXLink 完成，不占用 IB 带宽。`}
+    </div>
+  `);
+
+  // Step 2: EP 配置
+  const epColor = epMode==='A'?'var(--teal)':epMode==='B'?'var(--purple)':'var(--text2)';
+  const s2 = stepHTML(2,epColor,'EP 专家并行配置',`EP = ${r.ep}，每卡 ${r.experts_per_gpu.toFixed(1)} 专家`,`
+    <div class="fblock">
+      <div class="flabel">公式</div>
+      <div class="formula">
+        ${epMode==='A'?`<span class="fv">EP</span><span class="fo"> = total_gpus = ${pNodes}P×${gpn} + ${dNodes}D×${gpn} = </span><span class="fr2">${r.ep}</span><span class="fc">  （方案A：最大并行）</span>`
+         :epMode==='B'?`<span class="fv">EP</span><span class="fo"> = total_gpus / TP = ${total_gpus} / ${r.tp} = </span><span class="fr2">${r.ep}</span><span class="fc">  （方案B：与TP正交）</span>`
+         :`<span class="fv">EP</span><span class="fo"> = 1（不使用专家并行，每卡本地执行所有激活专家）</span>`}<br>
+        <span class="fv">experts_per_gpu</span><span class="fo"> = n_experts / EP = ${M.n_experts} / ${r.ep} = </span><span class="fr2">${r.experts_per_gpu.toFixed(2)}</span>
+      </div>
+    </div>
+    <table class="vtbl">
+      <thead><tr><th>方案</th><th>EP 值</th><th>每卡专家数</th><th>IB 流量</th><th>显存压力</th></tr></thead>
+      <tbody>
+        <tr><td class="vs">A（总卡数）</td><td class="vv">${total_gpus}</td><td class="vv">${(M.n_experts/total_gpus).toFixed(2)}</td><td style="color:var(--red);font-size:12px;">最大</td><td style="color:var(--green);font-size:12px;">最小</td></tr>
+        <tr><td class="vs">B（÷TP）</td><td class="vv">${Math.max(1,Math.floor(total_gpus/r.tp))}</td><td class="vv">${(M.n_experts/Math.max(1,Math.floor(total_gpus/r.tp))).toFixed(2)}</td><td style="color:var(--amber);font-size:12px;">中等</td><td style="color:var(--amber);font-size:12px;">中等</td></tr>
+        <tr><td class="vs">关闭</td><td class="vv">1</td><td class="vv">${M.n_experts}</td><td style="color:var(--green);font-size:12px;">无</td><td style="color:var(--red);font-size:12px;">极大</td></tr>
+      </tbody>
+    </table>
+    <div class="alert info">当前选择：方案 ${epMode==='off'?'关闭（无EP通信）':epMode}，EP = ${r.ep}，每卡负责 ${r.experts_per_gpu.toFixed(2)} 个路由专家。</div>
+  `);
+
+  // Step 3: KV cache & PD 传输
+  const s3 = stepHTML(3,'var(--blue)','KV Cache（MLA）& PD 传输流量',`${BW(r.pd_bw_GBs)}，节省 ${P(r.net_save*100)}`,`
+    <div class="fblock">
+      <div class="flabel">MLA KV 公式（只缓存压缩潜变量，不缓存完整K/V）</div>
+      <div class="formula">
+        <span class="fv">kv_bytes_per_token</span><span class="fo"> = L × kv_latent_dim × dtype</span><br>
+        <span class="fo">                   = </span><span class="fn">${M.layers}</span><span class="fo"> × </span><span class="fn">${M.kv_latent_dim}</span><span class="fo"> × </span><span class="fn">${db}B（${dtypeName}）</span><span class="fo"> = </span><span class="fr2">${Math.round(r.kv_bpt)} B/token</span><span class="fc">  （标准GQA需 ${Math.round(2*M.layers*128*128*db)} B/token）</span><br><br>
+        <span class="fv">kv_prefill</span><span class="fo">         = kv_bpt × prefill = </span><span class="fn">${Math.round(r.kv_bpt)}</span><span class="fo"> × </span><span class="fn">${N(prefill,0)}</span><span class="fo"> = </span><span class="fr2">${GB(r.kv_prefill_GB)}</span><br>
+        <span class="fv">kv_miss</span><span class="fo">            = kv_prefill × (1 − hit_rate) = </span><span class="fn">${GB(r.kv_prefill_GB)}</span><span class="fo"> × </span><span class="fn">${P((1-hitRate)*100)}</span><span class="fo"> = </span><span class="fr2">${GB(r.kv_miss_GB)}</span><br>
+        <span class="fv">kv_hit_xfer</span><span class="fo">        = </span><span class="fn">${hitXfer==='yes'?GB(r.kv_hit_xfer_GB)+'（仍传）':'0（不传，D侧已有）'}</span><br>
+        <span class="fv">actual_xfer / req</span><span class="fo">  = kv_miss + kv_hit_xfer = </span><span class="fr2">${GB(r.kv_actual_GB)}</span><br><br>
+        <span class="fv">pd_bw_total</span><span class="fo">        = actual_xfer × rps = </span><span class="fn">${GB(r.kv_actual_GB)}</span><span class="fo"> × </span><span class="fn">${rps}</span><span class="fo"> = </span><span class="fr2">${BW(r.pd_bw_GBs)}</span><br>
+        <span class="fv">pd_per_pnode</span><span class="fo">       = pd_bw_total / P节点数 = </span><span class="fn">${BW(r.pd_bw_GBs)}</span><span class="fo"> / </span><span class="fn">${pNodes}</span><span class="fo"> = </span><span class="fr2">${BW(r.pd_per_pnode)}</span><br>
+        <span class="fv">pd_per_gpu</span><span class="fo">         = pd_per_pnode / gpus_per_node = </span><span class="fn">${BW(r.pd_per_pnode)}</span><span class="fo"> / </span><span class="fn">${gpn}</span><span class="fo"> = </span><span class="fr2">${BW(r.pd_per_gpu)}</span>
+      </div>
+    </div>
+    <div class="mgrid">
+      <div class="mc"><div class="mc-l">单 req KV（全序列）</div><div class="mc-v">${GB(r.kv_full_req_GB)}</div><div class="mc-s">MLA压缩后</div></div>
+      <div class="mc"><div class="mc-l">实际传输 / req</div><div class="mc-v">${GB(r.kv_actual_GB)}</div><div class="mc-s">基准 ${GB(r.kv_prefill_GB)}</div></div>
+      <div class="mc hi"><div class="mc-l">全集群 PD 带宽</div><div class="mc-v">${BW(r.pd_bw_GBs)}</div><div class="mc-s">${rps} req/s</div></div>
+      <div class="mc"><div class="mc-l">每 P 节点出口</div><div class="mc-v">${BW(r.pd_per_pnode)}</div><div class="mc-s">${pNodes} 个P节点均摊</div></div>
+      <div class="mc"><div class="mc-l">每 P 卡 PD 流量</div><div class="mc-v">${BW(r.pd_per_gpu)}</div><div class="mc-s">单卡 IB 分量</div></div>
+      <div class="mc ${r.net_save>0?'hi':''}"><div class="mc-l">网络传输收益率</div><div class="mc-v">${P(r.net_save*100)}</div><div class="mc-s">${hitXfer==='yes'?'命中仍传，无节省':'相对零命中基准'}</div></div>
+    </div>
+    <div class="alert info">MLA 相比标准 GQA，KV bytes/token 从约 ${Math.round(2*M.layers*128*128*db/1024)} KB 降至 ${Math.round(r.kv_bpt)} B，压缩约 ${Math.round(2*M.layers*128*128*db/r.kv_bpt)}×，PD传输量同比缩小。</div>
+  `);
+
+  // Step 4: TP All-Reduce
+  const s4 = stepHTML(4,'var(--purple)','TP All-Reduce 流量（跨节点部分）',`${BW(r.tp_ib_GBs)} IB`,`
+    <div class="fblock">
+      <div class="flabel">公式（decode 稳态，每 decode step）</div>
+      <div class="formula">
+        <span class="fc">// 每层有2次All-Reduce：attention输出 + FFN输出</span><br>
+        <span class="fv">data_per_allreduce</span><span class="fo"> = 2×(TP−1)/TP × batch × hidden × dtype</span><br>
+        <span class="fo">                   = 2×(${r.tp}−1)/${r.tp} × </span><span class="fn">${batch}</span><span class="fo"> × </span><span class="fn">${M.hidden}</span><span class="fo"> × </span><span class="fn">${db}B（${dtypeName}）</span><span class="fo"> = </span><span class="fr2">${GB(2*(r.tp-1)/r.tp*batch*M.hidden*db/1e9)} / step / layer</span><br><br>
+        <span class="fv">tp_bw_per_step</span><span class="fo">     = data_per_allreduce × 2 × layers = </span><span class="fr2">${GB(2*(r.tp-1)/r.tp*batch*M.hidden*db*2*M.layers/1e9)} / step</span><br>
+        <span class="fv">decode_steps/sec</span><span class="fo">   = rps × decode_len = </span><span class="fn">${rps}</span><span class="fo"> × </span><span class="fn">${decode}</span><span class="fo"> = </span><span class="fn">${N(rps*decode,0)} steps/s</span><br>
+        <span class="fv">tp_bw_total</span><span class="fo">        = tp_bw_per_step × steps/sec = </span><span class="fn">${BW(r.tp_bw_GBs_total)}</span><br>
+        <span class="fv">tp_ib_bw</span><span class="fo">           = tp_cross_node ? tp_bw_total : 0 = </span><span class="fr2">${BW(r.tp_ib_GBs)}</span>
+      </div>
+    </div>
+    <div class="mgrid">
+      <div class="mc purple"><div class="mc-l">TP All-Reduce 总流量</div><div class="mc-v">${BW(r.tp_bw_GBs_total)}</div><div class="mc-s">含节点内+节点间</div></div>
+      <div class="mc ${r.tp_cross_node?'warn':'hi'}"><div class="mc-l">走 IB 的 TP 流量</div><div class="mc-v">${BW(r.tp_ib_GBs)}</div><div class="mc-s">${r.tp_cross_node?`TP=${r.tp}跨节点`:'MetaXLink内消化'}</div></div>
+      <div class="mc"><div class="mc-l">每卡 TP IB 分量</div><div class="mc-v">${BW(r.tp_per_gpu_ib)}</div><div class="mc-s">${total_gpus} 卡均摊</div></div>
+    </div>
+    ${r.tp_cross_node
+      ? `<div class="alert warn">TP=${r.tp} 跨节点，All-Reduce 走 IB。注意：All-Reduce 的通信量会随 TP 增大而增大，同时也是延迟敏感的同步通信，对 IB 延迟要求高。</div>`
+      : `<div class="alert ok">TP=${r.tp} ≤ ${gpn}，All-Reduce 在节点内 MetaXLink 完成，IB 无 TP 流量。</div>`}
+  `);
+
+  // Step 5: EP流量
+  const s5 = stepHTML(5,'var(--teal)','EP Dispatch + Combine 流量',`${BW(r.ep_bw_GBs)} IB`,`
+    <div class="fblock">
+      <div class="flabel">公式（All-to-All，每 decode step）</div>
+      <div class="formula">
+        <span class="fc">// 每MoE层：每token路由到top_k个expert（dispatch），结果收回（combine）</span><br>
+        <span class="fv">ep_data_per_step</span><span class="fo"> = batch × (top_k / EP) × hidden × dtype × 2</span><span class="fc">  // 2=dispatch+combine</span><br>
+        <span class="fo">                 = </span><span class="fn">${batch}</span><span class="fo"> × (</span><span class="fn">${M.top_k}</span><span class="fo"> / </span><span class="fn">${r.ep}</span><span class="fo">) × </span><span class="fn">${M.hidden}</span><span class="fo"> × </span><span class="fn">${db}B（${dtypeName}）</span><span class="fo"> × 2 = </span><span class="fr2">${GB(batch*(M.top_k/r.ep)*M.hidden*db*2/1e9)} / step / layer</span><br><br>
+        <span class="fv">ep_bw_per_step</span><span class="fo">  = ep_data_per_step × moe_layers = × </span><span class="fn">${M.moe_layers}</span><span class="fo"> = </span><span class="fr2">${GB(batch*(M.top_k/r.ep)*M.hidden*db*2*M.moe_layers/1e9)} / step</span><br>
+        <span class="fv">ep_bw_total</span><span class="fo">     = ep_bw_per_step × steps/sec = </span><span class="fr2">${BW(r.ep_bw_GBs)}</span><br>
+        <span class="fv">ep_per_gpu</span><span class="fo">      = ep_bw_total / total_gpus = </span><span class="fn">${BW(r.ep_bw_GBs)}</span><span class="fo"> / </span><span class="fn">${total_gpus}</span><span class="fo"> = </span><span class="fr2">${BW(r.ep_per_gpu)}</span>
+      </div>
+    </div>
+    <div class="mgrid">
+      <div class="mc hi"><div class="mc-l">EP 全集群总流量</div><div class="mc-v">${BW(r.ep_bw_GBs)}</div><div class="mc-s">${M.moe_layers}层MoE × dispatch+combine</div></div>
+      <div class="mc hi"><div class="mc-l">每卡 EP IB 分量</div><div class="mc-v">${BW(r.ep_per_gpu)}</div><div class="mc-s">${total_gpus} 卡均摊</div></div>
+    </div>
+    ${epMode==='off'?'<div class="alert warn">EP 已关闭，无专家并行通信。但每卡需本地加载所有256个专家的权重（显存压力极大）。</div>':''}
+    <div class="alert info">EP 流量随 batch 大小线性增长，随 EP 增大而增大（EP 越大每卡分到的 token 越少，但总通信量不变）。DeepSeek 论文指出通过 compute-communication overlap 可将 EP 延迟隐藏在计算中。</div>
+  `);
+
+  // Step 6: 汇总单卡网口
+  const totalMax = r.per_gpu_total_ib;
+  const s6 = stepHTML(6, r.nic_util>80?'var(--red)':'var(--amber)', '单卡网口 IB 流量汇总', `${BW(r.per_gpu_total_ib)}（NIC ${r.nic_util.toFixed(0)}%）`, `
+    <div class="fblock">
+      <div class="flabel">每卡 IB 总流量 = PD + TP(跨节点) + EP</div>
+      <div class="formula">
+        <span class="fv">per_gpu_ib</span><span class="fo"> = pd_per_gpu + tp_per_gpu_ib + ep_per_gpu</span><br>
+        <span class="fo">           = </span><span class="fn">${BW(r.pd_per_gpu)}</span><span class="fo"> + </span><span class="fn">${BW(r.tp_per_gpu_ib)}</span><span class="fo"> + </span><span class="fn">${BW(r.ep_per_gpu)}</span><span class="fo"> = </span><span class="fr2">${BW(r.per_gpu_total_ib)}</span><br><br>
+        <span class="fv">nic_util</span><span class="fo">   = per_gpu_ib / nic_bandwidth = </span><span class="fn">${BW(r.per_gpu_total_ib)}</span><span class="fo"> / </span><span class="fn">${BW(nic)}</span><span class="fo"> = </span><span class="fr2">${r.nic_util.toFixed(1)}%</span>
+      </div>
+    </div>
+    <div class="bwrap">
+      ${barRow('PD KV 传输（每卡）',r.pd_per_gpu,totalMax,'b-pd',`占单卡总流量 ${totalMax>0?P(r.pd_per_gpu/totalMax*100):'—'}`)}
+      ${barRow('TP All-Reduce（每卡，IB部分）',r.tp_per_gpu_ib,totalMax,'b-tp',`占单卡总流量 ${totalMax>0?P(r.tp_per_gpu_ib/totalMax*100):'—'}`)}
+      ${barRow('EP Dispatch+Combine（每卡）',r.ep_per_gpu,totalMax,'b-ep',`占单卡总流量 ${totalMax>0?P(r.ep_per_gpu/totalMax*100):'—'}`)}
+    </div>
+    <div class="mgrid">
+      <div class="mc ${r.nic_util>80?'danger':r.nic_util>50?'warn':'hi'}">
+        <div class="mc-l">单卡 IB 总流量</div>
+        <div class="mc-v">${BW(r.per_gpu_total_ib)}</div>
+        <div class="mc-s">NIC 上限 ${BW(nic)}（${r.nic_util.toFixed(0)}%）</div>
+      </div>
+      <div class="mc"><div class="mc-l">全集群 IB 总流量</div><div class="mc-v">${BW(r.per_gpu_total_ib*total_gpus)}</div><div class="mc-s">${total_gpus} 卡 × ${BW(r.per_gpu_total_ib)}</div></div>
+      <div class="mc"><div class="mc-l">建议网络设计带宽</div><div class="mc-v">${BW(r.per_gpu_total_ib*1.5)}</div><div class="mc-s">× 1.5 buffer</div></div>
+    </div>
+    ${r.nic_util>100?'<div class="alert danger">⚠ 单卡 IB 流量超过网卡上限！需要更高带宽网卡（如 800G），或减少 batch size / rps。</div>'
+    :r.nic_util>80?'<div class="alert warn">⚠ NIC 利用率超过 80%，接近瓶颈。建议升级至更高带宽 IB 链路，或优化 EP 策略。</div>'
+    :'<div class="alert ok">NIC 利用率在安全范围内，当前网络配置可以支撑该负载。</div>'}
+    <div class="netdiag">
+      <div class="nd-title">节点间流量示意</div>
+      <div class="nd-row">
+        <div class="nd-box nd-p">P 节点 ×${pNodes}<br>${BW(r.pd_per_pnode)} 出口</div>
+        <div class="nd-arrow">──── KV ────▶</div>
+        <div class="nd-box nd-d">D 节点 ×${dNodes}</div>
+        <div style="margin-left:8px;font-size:11px;color:var(--text3);">PD = ${BW(r.pd_bw_GBs)}</div>
+      </div>
+      <div class="nd-row" style="margin-top:6px;">
+        <div class="nd-box" style="background:var(--purple2);border:1px solid var(--purple);color:var(--purple);">TP 组（${r.tp}卡 / ${r.tp_nodes}节点）</div>
+        <div class="nd-arrow" style="color:var(--purple);">◀── AR ──▶</div>
+        <div class="nd-box" style="background:var(--purple2);border:1px solid var(--purple);color:var(--purple);">TP 组</div>
+        <div style="margin-left:8px;font-size:11px;color:var(--text3);">TP IB = ${BW(r.tp_ib_GBs)}</div>
+      </div>
+      <div class="nd-row" style="margin-top:6px;">
+        <div class="nd-box" style="background:var(--teal2);border:1px solid var(--teal);color:var(--teal);">EP All-to-All（EP=${r.ep}）</div>
+        <div class="nd-arrow" style="color:var(--teal);">◀── A2A ──▶</div>
+        <div class="nd-box" style="background:var(--teal2);border:1px solid var(--teal);color:var(--teal);">各 Expert GPU</div>
+        <div style="margin-left:8px;font-size:11px;color:var(--text3);">EP = ${BW(r.ep_bw_GBs)}</div>
+      </div>
+    </div>
+  `);
+
+  document.getElementById('results').innerHTML = summary + s1 + s2 + s3 + s4 + s5 + s6;
+}
+
+// Bind
+function bs(id,outId,fn){ const e=document.getElementById(id),o=document.getElementById(outId); e.addEventListener('input',()=>{o.textContent=fn(+e.value);render();}); }
+bs('prefill','prefill-out',v=>v.toLocaleString('zh-CN'));
+bs('decode','decode-out',v=>v.toLocaleString('zh-CN'));
+bs('batch','batch-out',v=>v);
+bs('rps','rps-out',v=>v+' r/s');
+bs('p-nodes','p-nodes-out',v=>v+' 节点');
+bs('d-nodes','d-nodes-out',v=>v+' 节点');
+bs('hit-rate','hit-rate-out',v=>v+'%');
+['gpus-per-node','nic-bw','hit-xfer','dtype-sel'].forEach(id=>document.getElementById(id).addEventListener('change',render));
+
+setEP('A');
+</script>
+</body>
+</html>
